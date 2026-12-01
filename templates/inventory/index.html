@@ -15,6 +15,18 @@
 
 
 
+{% if filtro == 'bajo_stock' %}
+<div class="alert alert-danger border-0 shadow-sm rounded-4 d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <i class="fa-solid fa-triangle-exclamation me-2"></i>
+        <strong>Filtro de Urgencias Activo:</strong> Mostrando únicamente accesorios con stock &le; 10 unidades (<strong>{{ productos|length }}</strong> productos).
+    </div>
+    <a href="{{ url_for('inventory_bp.index') }}" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold">
+        <i class="fa-solid fa-list me-1"></i> Ver Todos los Accesorios
+    </a>
+</div>
+{% endif %}
+
 <!-- Buscador Rápido de Inventario -->
 <div class="card card-custom p-3 mb-4 border-0 shadow-sm bg-white">
     <div class="row align-items-center">
@@ -34,7 +46,7 @@
             <small class="text-muted fw-bold text-uppercase" style="font-size: 0.75rem;">
                 Mostrando <span id="visibleCount" class="text-brand-pink">{{ productos|length }}</span>
                 de <strong>{{ total_productos }}</strong> productos
-                {% if paginacion.pages > 1 %}<span class="text-muted">&nbsp;· pág. {{ paginacion.page }}/{{ paginacion.pages }}</span>{% endif %}
+                {% if paginacion and paginacion.pages > 1 %}<span class="text-muted">&nbsp;· pág. {{ paginacion.page }}/{{ paginacion.pages }}</span>{% endif %}
             </small>
         </div>
     </div>
@@ -122,6 +134,13 @@
                             <button type="button" class="btn btn-sm btn-outline-dark rounded-pill fw-bold shadow-sm" title="Gestionar Subcategorías" data-bs-toggle="modal" data-bs-target="#variantesModal{{ p.id }}">
                                 <i class="fa-solid fa-sitemap me-1"></i> Variantes
                             </button>
+                            <button type="button"
+                                    class="btn btn-sm {{ 'btn-success text-white' if p.imagen else 'btn-outline-primary' }} rounded-circle shadow-sm flex-shrink-0"
+                                    style="width: 32px; height: 32px; padding: 0; line-height: 30px;"
+                                    title="{{ 'Cambiar foto' if p.imagen else 'Tomar / Subir foto' }}"
+                                    onclick="abrirModalFotoAccesorio({{ p.id }}, {{ p.nombre|tojson }})">
+                                <i class="fa-solid fa-camera"></i>
+                            </button>
                             <a href="{{ url_for('inventory_bp.ver_producto', id=p.id) }}" class="btn btn-sm text-brand-black bg-light border border-dark rounded-circle shadow-sm flex-shrink-0" style="width: 32px; height: 32px; padding: 0; line-height: 30px;" title="Ver Detalle">
                                 <i class="fa-solid fa-eye"></i>
                             </a>
@@ -188,7 +207,7 @@
 </div>
 
 <!-- ════════════════════════════════════ PAGINACIÓN ════════════════════════════════════ -->
-{% if paginacion.pages > 1 %}
+{% if paginacion and paginacion.pages > 1 %}
 <nav aria-label="Paginación de inventario" class="mt-4">
     <ul class="pagination justify-content-center flex-wrap gap-1 mb-0">
 
@@ -364,5 +383,69 @@ document.addEventListener('DOMContentLoaded', function() {
         searchInput.focus();
     });
 });
+</script>
+<!-- Modal Foto Rápida Accesorio -->
+<div class="modal fade" id="modalFotoAccesorio" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-primary text-white border-0">
+                <h6 class="modal-title fw-bold"><i class="fa-solid fa-camera me-2"></i> Foto del Producto</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form onsubmit="guardarFotoAccesorio(event)" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" id="fotoAccProductId" value="">
+                <div class="modal-body p-3">
+                    <div class="fw-bold small text-dark mb-2" id="fotoAccProductName"></div>
+                    <input type="file" name="imagen" id="fotoAccFileInput" class="form-control form-control-sm" accept="image/*" capture="environment" required>
+                    <div id="fotoAccStatusMsg" style="display: none;"></div>
+                </div>
+                <div class="modal-footer border-0 bg-light py-2">
+                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold" id="btnGuardarFotoAcc">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function abrirModalFotoAccesorio(id, nombre) {
+    document.getElementById('fotoAccProductId').value = id;
+    document.getElementById('fotoAccProductName').textContent = nombre;
+    document.getElementById('fotoAccFileInput').value = '';
+    const msg = document.getElementById('fotoAccStatusMsg');
+    if (msg) msg.style.display = 'none';
+    new bootstrap.Modal(document.getElementById('modalFotoAccesorio')).show();
+}
+
+async function guardarFotoAccesorio(e) {
+    e.preventDefault();
+    const id = document.getElementById('fotoAccProductId').value;
+    const btn = document.getElementById('btnGuardarFotoAcc');
+    const msg = document.getElementById('fotoAccStatusMsg');
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+    try {
+        const resp = await fetch(`/inventory/api/foto/${id}`, {
+            method: 'POST',
+            body: new FormData(e.target)
+        });
+        const data = await resp.json();
+        if (data.success) {
+            msg.className = 'alert alert-success py-1 small mt-2 mb-0';
+            msg.textContent = data.message;
+            msg.style.display = 'block';
+            setTimeout(() => location.reload(), 600);
+        } else {
+            msg.className = 'alert alert-danger py-1 small mt-2 mb-0';
+            msg.textContent = data.message || 'Error al guardar.';
+            msg.style.display = 'block';
+        }
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Guardar';
+    }
+}
 </script>
 {% endblock %}

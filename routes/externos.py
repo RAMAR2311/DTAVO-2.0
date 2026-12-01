@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from models import db, Product
 from decorators import admin_required
+from services.provider_service import asegurar_proveedor, obtener_cache_proveedores
 from datetime import datetime
 import pytz
 import os
@@ -136,6 +137,7 @@ def nuevo_externo():
         
         try:
             db.session.add(nuevo)
+            asegurar_proveedor(proveedor, auto_flush=False)
             db.session.commit()
             flash('Celular externo ingresado exitosamente.', 'success')
             return redirect(url_for('externos_bp.inventario'))
@@ -195,6 +197,7 @@ def api_nuevo_desde_caja():
     
     try:
         db.session.add(nuevo)
+        asegurar_proveedor(proveedor, auto_flush=False)
         db.session.commit()
         return jsonify({
             'success': True,
@@ -245,6 +248,7 @@ def api_nuevo_accesorio_caja():
     
     try:
         db.session.add(nuevo)
+        asegurar_proveedor(proveedor, auto_flush=False)
         db.session.commit()
         return jsonify({
             'success': True,
@@ -293,6 +297,7 @@ def editar_externo(id):
         celular.nombre = f"Externo {celular.marca} {celular.modelo_celular} {celular.color} {celular.memoria}".strip()
 
         try:
+            asegurar_proveedor(celular.proveedor, auto_flush=False)
             db.session.commit()
             flash('Celular externo actualizado correctamente.', 'success')
             return redirect(url_for('externos_bp.inventario'))
@@ -436,6 +441,7 @@ def importar_excel():
         
         exitosos = 0
         omitidos = 0
+        providers_cache = obtener_cache_proveedores()
         
         for index, row in df.iterrows():
             imei1 = str(row['IMEI']).strip()
@@ -506,6 +512,7 @@ def importar_excel():
             )
             
             db.session.add(nuevo_cel)
+            asegurar_proveedor(proveedor, providers_cache=providers_cache, auto_flush=False)
             exitosos += 1
             
         db.session.commit()

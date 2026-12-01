@@ -13,50 +13,194 @@
         border-color: var(--dtavo-primary, #C59F60);
         box-shadow: 0 10px 30px rgba(197, 159, 96, 0.22);
     }
-    .pos-product-item {
+    .pos-products-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+        gap: 0.95rem;
+        align-items: stretch;
+    }
+    .pos-product-card {
         background: #FFFFFF;
-        border: 1px solid rgba(0, 0, 0, 0.07);
-        border-radius: 14px;
-        padding: 0.9rem 1.15rem;
+        border: 1px solid #E2E8F0;
+        border-radius: 16px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
         transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
         cursor: pointer;
         position: relative;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     }
-    .pos-product-item:hover {
+    .pos-product-card:hover {
         border-color: var(--dtavo-primary, #C59F60);
-        background: #FAF8F5;
-        transform: translateY(-2px);
-        box-shadow: 0 6px 18px rgba(197, 159, 96, 0.14);
+        transform: translateY(-3px);
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
     }
-    .pos-product-item.active-focus {
+    .pos-product-card.active-focus {
         border-color: var(--dtavo-primary, #C59F60);
-        background: #FAF5EB;
-        box-shadow: 0 0 0 3px rgba(197, 159, 96, 0.25);
+        background: #FFFDF9;
+        box-shadow: 0 0 0 3px rgba(197, 159, 96, 0.28);
     }
-    .pos-icon-badge {
-        width: 44px;
-        height: 44px;
-        border-radius: 12px;
-        background: linear-gradient(135deg, rgba(197, 159, 96, 0.14) 0%, rgba(166, 130, 77, 0.22) 100%);
-        border: 1px solid rgba(197, 159, 96, 0.35);
-        color: var(--dtavo-hover, #A6824D);
+    .pos-card-media {
+        height: 132px;
+        background: #EEF2F6;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
-        font-size: 1.15rem;
-        flex-shrink: 0;
+        position: relative;
+        overflow: hidden;
+        border-bottom: 1px solid #F1F5F9;
     }
-    .badge-imei-pill {
+    .pos-card-media img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        padding: 0.5rem;
+        background: #FFFFFF;
+    }
+    .pos-no-image {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: #64748B;
+        gap: 0.35rem;
+    }
+    .pos-no-image i {
+        font-size: 1.85rem;
+        color: #94A3B8;
+    }
+    .pos-no-image span {
+        font-size: 0.78rem;
+        font-weight: 500;
+        color: #64748B;
+    }
+    .pos-card-body {
+        padding: 0.85rem 0.75rem 0.95rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        flex: 1;
+    }
+    .pos-card-title {
+        font-weight: 700;
+        font-size: 0.9rem;
+        color: #0F172A;
+        line-height: 1.25;
+        margin-bottom: 0.25rem;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .pos-card-code {
         font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
-        background: rgba(0, 0, 0, 0.05);
-        color: #2D3748;
-        border: 1px solid rgba(0, 0, 0, 0.08);
-        padding: 0.2rem 0.5rem;
-        border-radius: 6px;
+        font-size: 0.7rem;
+        color: #64748B;
+        word-break: break-all;
+        margin-bottom: 0.45rem;
     }
-    .badge-imei-pill strong {
+    .pos-pills-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.3rem;
+        margin-bottom: 0.5rem;
+    }
+    .pos-pill-memoria {
+        background: #111827;
+        color: #FFFFFF;
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 0.18rem 0.55rem;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.28rem;
+    }
+    .pos-pill-memoria i {
+        color: #FBBF24;
+        font-size: 0.65rem;
+    }
+    .pos-pill-color {
+        background: #FFFFFF;
+        color: #334155;
+        border: 1px solid #CBD5E1;
+        font-size: 0.68rem;
+        font-weight: 600;
+        padding: 0.15rem 0.55rem;
+        border-radius: 999px;
+    }
+    .pos-pill-bateria {
+        background: #DCFCE7;
+        color: #15803D;
+        border: 1px solid #BBF7D0;
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 0.15rem 0.55rem;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+    }
+    .pos-pill-variant {
+        background: rgba(197, 159, 96, 0.14);
         color: var(--dtavo-hover, #A6824D);
+        border: 1px solid rgba(197, 159, 96, 0.3);
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 0.15rem 0.55rem;
+        border-radius: 999px;
+    }
+    .pos-card-price {
+        font-family: 'JetBrains Mono', monospace;
+        font-weight: 800;
+        font-size: 1.15rem;
+        color: #10B981;
+        margin-top: auto;
+        padding-top: 0.25rem;
+        letter-spacing: -0.3px;
+    }
+    .pos-card-stock {
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: #475569;
+        margin-top: 0.2rem;
+    }
+    .pos-pill-location {
+        background: #EFF6FF;
+        color: #2563EB;
+        border: 1px solid #DBEAFE;
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 0.2rem 0.65rem;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.28rem;
+        margin-top: 0.45rem;
+    }
+    .pos-cat-pill {
+        border: 1px solid #E2E8F0;
+        background: #FFFFFF;
+        color: #475569;
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 0.35rem 0.9rem;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .pos-cat-pill:hover {
+        border-color: var(--dtavo-primary, #C59F60);
+        color: #0F172A;
+    }
+    .pos-cat-pill.active {
+        background: #0F172A;
+        border-color: #0F172A;
+        color: #FFFFFF;
     }
     /* Ajuste responsivo de inputs de carrito para que números grandes no se desborden */
     .cart-price-input::-webkit-outer-spin-button,
@@ -131,11 +275,23 @@
                 <span><i class="fa-solid fa-wand-magic-sparkles me-1 text-warning"></i> <strong>Modo Rápido:</strong> Si escaneas o ingresas un IMEI o SKU exacto, se agrega automáticamente al carrito con [ENTER].</span>
                 <span id="searchStatusMsg" class="fw-semibold text-secondary"></span>
             </div>
+            <!-- Filtros rápidos por categoría -->
+            <div class="d-flex align-items-center gap-2 mt-2 flex-wrap" id="posCategoryFilters">
+                <button type="button" class="pos-cat-pill active" data-filter="todos" onclick="setCategoryFilter('todos', this)">
+                    Todos
+                </button>
+                <button type="button" class="pos-cat-pill" data-filter="celulares" onclick="setCategoryFilter('celulares', this)">
+                    <i class="fa-solid fa-mobile-screen me-1"></i> Celulares
+                </button>
+                <button type="button" class="pos-cat-pill" data-filter="tienda" onclick="setCategoryFilter('tienda', this)">
+                    <i class="fa-solid fa-headphones me-1"></i> Accesorios / Tienda
+                </button>
+            </div>
         </div>
 
-        <!-- Lista Inteligente de Productos (Sin fotos, Ultra rápida y ejecutiva) -->
-        <div class="overflow-auto pb-4 pe-1 flex-grow-1" id="productsGrid" style="max-height: calc(100vh - 270px);">
-            <div class="d-flex flex-column gap-2" id="productsListContainer">
+        <!-- Cuadrícula Visual de Productos -->
+        <div class="overflow-auto pb-4 pe-1 flex-grow-1" id="productsGrid" style="max-height: calc(100vh - 300px);">
+            <div class="pos-products-grid" id="productsListContainer">
                 {% for p in productos %}
                 {% set total_stock = p.cantidad_stock %}
                 {% set vars_data = [] %}
@@ -145,73 +301,85 @@
                         {% set _ = vars_data.append({"id": v.id, "nombre": v.nombre_variante, "stock": v.cantidad_stock, "precio_sugerido": v.precio_sugerido or p.precio_sugerido or 0}) %}
                     {% endfor %}
                 {% endif %}
-                <div class="pos-product-item product-card-container" 
-                     data-name="{{ p.nombre|lower }}" 
-                     data-sku="{{ p.sku|lower }}" 
-                     data-imei="{{ p.imei|lower if p.imei else '' }}" 
+                <div class="pos-product-card product-card-container"
+                     data-tipo="{{ p.tipo_inventario }}"
+                     data-name="{{ p.nombre|lower }}"
+                     data-sku="{{ p.sku|lower }}"
+                     data-imei="{{ p.imei|lower if p.imei else '' }}"
                      data-imei2="{{ p.imei2|lower if p.imei2 else '' }}"
+                     data-color="{{ p.color|lower if p.color else '' }}"
+                     data-memoria="{{ p.memoria|lower if p.memoria else '' }}"
+                     data-inventario="{{ p.inventario|lower if p.inventario else '' }}"
                      data-product='{{ {"id": p.id, "nombre": p.nombre, "sku": p.sku, "precio_sugerido": p.precio_sugerido or 0, "cantidad_stock": total_stock, "tipo_inventario": p.tipo_inventario, "imei": p.imei, "imei2": p.imei2, "inventario": p.inventario}|tojson|safe }}'
                      data-variants='{{ vars_data|tojson|safe }}'
                      onclick="handleProductClick(this)">
-                    <div class="d-flex align-items-center justify-content-between gap-3">
-                        <div class="d-flex align-items-center gap-3 flex-grow-1 overflow-hidden">
-                            <!-- Ícono según tipo -->
-                            <div class="pos-icon-badge">
-                                {% if p.tipo_inventario == 'celulares' %}
-                                    <i class="fa-solid fa-mobile-screen"></i>
-                                {% elif p.tipo_inventario == 'externos' %}
-                                    <i class="fa-solid fa-truck-ramp-box"></i>
-                                {% else %}
-                                    <i class="fa-solid fa-box-open"></i>
-                                {% endif %}
+                    <!-- Zona de Imagen / Placeholder -->
+                    <div class="pos-card-media">
+                        {% if p.imagen %}
+                            <img src="{{ url_for('static', filename='uploads/' ~ p.imagen) }}"
+                                 alt="{{ p.nombre }}"
+                                 loading="lazy"
+                                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                            <div class="pos-no-image" style="display: none;">
+                                <i class="fa-regular fa-image"></i>
+                                <span>Sin Imagen</span>
                             </div>
-                            <!-- Datos del producto -->
-                            <div class="overflow-hidden flex-grow-1">
-                                <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                                    <h6 class="fw-bold mb-0 text-dark text-truncate" title="{{ p.nombre }}">
-                                        {{ p.nombre }}
-                                    </h6>
-                                    {% if p.tipo_inventario == 'celulares' %}
-                                        <span class="badge" style="background: rgba(197, 159, 96, 0.15); color: var(--dtavo-hover, #A6824D); font-size: 0.68rem; font-weight: 700;">CELULAR</span>
-                                    {% elif p.tipo_inventario == 'externos' %}
-                                        <span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size: 0.68rem; font-weight: 700;">EXTERNO</span>
-                                    {% endif %}
-                                </div>
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    {% if p.imei %}
-                                        <span class="badge-imei-pill"><i class="fa-solid fa-fingerprint me-1" style="color: var(--dtavo-primary, #C59F60);"></i>IMEI 1: <strong>{{ p.imei }}</strong></span>
-                                    {% endif %}
-                                    {% if p.imei2 %}
-                                        <span class="badge-imei-pill">IMEI 2: <strong>{{ p.imei2 }}</strong></span>
-                                    {% endif %}
-                                    {% if p.sku %}
-                                        <span class="badge-imei-pill text-muted">SKU: {{ p.sku }}</span>
-                                    {% endif %}
-                                </div>
+                        {% else %}
+                            <div class="pos-no-image">
+                                <i class="fa-regular fa-image"></i>
+                                <span>Sin Imagen</span>
                             </div>
-                        </div>
+                        {% endif %}
+                    </div>
 
-                        <!-- Precio y Stock -->
-                        <div class="text-end ps-2 flex-shrink-0">
-                            <div class="fw-bold font-mono" style="color: var(--dtavo-hover, #A6824D); font-size: 1.25rem;">
-                                ${{ p.precio_sugerido|cop }}
-                            </div>
-                            <div>
-                                {% if total_stock > 0 %}
-                                    <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-2 py-1 fw-bold" style="font-size: 0.72rem;">
-                                        <i class="fa-solid fa-check-circle me-1"></i>{{ total_stock }} en stock
-                                    </span>
-                                {% else %}
-                                    <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill px-2 py-1 fw-bold" style="font-size: 0.72rem;">
-                                        Agotado
-                                    </span>
-                                {% endif %}
-                            </div>
+                    <!-- Información Centrada -->
+                    <div class="pos-card-body">
+                        <div class="pos-card-title" title="{{ p.nombre }}">{{ p.nombre }}</div>
+
+                        {% if p.imei %}
+                            <div class="pos-card-code">IMEI: {{ p.imei }}</div>
+                        {% elif p.sku %}
+                            <div class="pos-card-code">SKU: {{ p.sku }}</div>
+                        {% endif %}
+
+                        {% if p.memoria or p.color or p.bateria or vars_data %}
+                        <div class="pos-pills-row">
+                            {% if p.memoria %}
+                                <span class="pos-pill-memoria"><i class="fa-solid fa-microchip"></i> {{ p.memoria }}</span>
+                            {% endif %}
+                            {% if p.color %}
+                                <span class="pos-pill-color">{{ p.color }}</span>
+                            {% endif %}
+                            {% if p.bateria %}
+                                <span class="pos-pill-bateria"><i class="fa-solid fa-battery-three-quarters"></i> {{ p.bateria }}</span>
+                            {% endif %}
+                            {% if vars_data %}
+                                <span class="pos-pill-variant">{{ vars_data|length }} opciones</span>
+                            {% endif %}
                         </div>
+                        {% endif %}
+
+                        <div class="pos-card-price">${{ p.precio_sugerido|cop }}</div>
+
+                        {% if total_stock > 0 %}
+                            <div class="pos-card-stock">
+                                <i class="fa-solid fa-box-archive me-1 opacity-75"></i>{{ total_stock }} en stock
+                            </div>
+                        {% else %}
+                            <div class="pos-card-stock text-danger">Agotado</div>
+                        {% endif %}
+
+                        {% if p.inventario %}
+                            <div>
+                                <span class="pos-pill-location">
+                                    <i class="fa-solid fa-location-dot"></i> {{ p.inventario|upper }}
+                                </span>
+                            </div>
+                        {% endif %}
                     </div>
                 </div>
                 {% else %}
-                <div class="text-center py-5 bg-white rounded-4 border">
+                <div class="text-center py-5 bg-white rounded-4 border" style="grid-column: 1 / -1;">
                     <i class="fa-solid fa-box-open fa-3x text-muted mb-3 opacity-50"></i>
                     <h5 class="text-muted fw-bold">No hay productos en inventario</h5>
                     <p class="text-secondary small">Los productos disponibles en tienda aparecerán aquí automáticamente.</p>
@@ -735,6 +903,18 @@
     const searchCountBadge = document.getElementById('search_count_badge');
     const searchStatusMsg = document.getElementById('searchStatusMsg');
     const noResultsEl = document.getElementById('noSearchResults');
+    let activeCategoryFilter = 'todos';
+
+    function setCategoryFilter(category, btnEl) {
+        activeCategoryFilter = category || 'todos';
+        document.querySelectorAll('#posCategoryFilters .pos-cat-pill').forEach(btn => {
+            btn.classList.remove('active');
+        });
+        if (btnEl) {
+            btnEl.classList.add('active');
+        }
+        filtrarProductos(searchInput ? searchInput.value : '');
+    }
 
     function filtrarProductos(query) {
         query = (query || '').trim().toLowerCase();
@@ -742,17 +922,22 @@
         let primerVisibleCard = null;
 
         document.querySelectorAll('.product-card-container').forEach(card => {
+            const tipo = card.dataset.tipo || '';
             const name = card.dataset.name || '';
             const sku = card.dataset.sku || '';
             const imei = card.dataset.imei || '';
             const imei2 = card.dataset.imei2 || '';
+            const color = card.dataset.color || '';
+            const memoria = card.dataset.memoria || '';
+            const inventario = card.dataset.inventario || '';
 
             const matchExactoImei = (imei && imei === query) || (imei2 && imei2 === query);
             const matchExactoSku = (sku && sku === query);
-            const matchParcial = name.includes(query) || sku.includes(query) || imei.includes(query) || imei2.includes(query);
+            const matchParcial = name.includes(query) || sku.includes(query) || imei.includes(query) || imei2.includes(query) || color.includes(query) || memoria.includes(query) || inventario.includes(query);
+            const matchCategoria = activeCategoryFilter === 'todos' || tipo === activeCategoryFilter || matchExactoImei || matchExactoSku;
 
-            if (!query || matchParcial || matchExactoImei || matchExactoSku) {
-                card.style.display = 'block';
+            if (matchCategoria && (!query || matchParcial || matchExactoImei || matchExactoSku)) {
+                card.style.display = '';
                 visibles++;
                 if (!primerVisibleCard) {
                     primerVisibleCard = card;

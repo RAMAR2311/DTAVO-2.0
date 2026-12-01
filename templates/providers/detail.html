@@ -328,10 +328,32 @@
 </div>
 
 <!-- Tabla de Celulares y Equipos Registrados al Proveedor -->
-<div class="card border-0 shadow-sm rounded-4 mt-4 mb-4">
-    <div class="card-header bg-white border-bottom-0 py-3 ps-4 d-flex justify-content-between align-items-center">
-        <h5 class="fw-bold m-0"><i class="fa-solid fa-mobile-screen-button text-brand-blue me-2"></i> Equipos y Celulares del Proveedor</h5>
-        <span class="badge bg-light text-dark border">{{ celulares|length }} Equipos</span>
+<div class="card border-0 shadow-sm rounded-4 mt-4 mb-4" id="equipos-proveedor">
+    <div class="card-header bg-white border-bottom-0 py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h5 class="fw-bold m-0"><i class="fa-solid fa-mobile-screen-button text-brand-blue me-2"></i> Equipos y Celulares del Proveedor</h5>
+            <div class="small text-muted mt-1">
+                Costo en Stock/Maneo: <strong class="text-success">${{ costo_stock|cop }}</strong>
+                <span class="mx-2">·</span>
+                Costo Vendidos: <strong class="text-secondary">${{ costo_vendidos|cop }}</strong>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-1 flex-wrap" id="equiposFilterBtns">
+            <button type="button" class="btn btn-sm btn-dark rounded-pill px-3 fw-semibold" onclick="filtrarEquiposProveedor('todos', this)">
+                Todos ({{ celulares|length }})
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold" onclick="filtrarEquiposProveedor('stock', this)">
+                En Stock ({{ en_stock_count }})
+            </button>
+            {% if en_maneo_count > 0 %}
+            <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill px-3 fw-semibold" onclick="filtrarEquiposProveedor('maneo', this)">
+                En Maneo ({{ en_maneo_count }})
+            </button>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold" onclick="filtrarEquiposProveedor('vendido', this)">
+                Vendidos ({{ vendidos_count }})
+            </button>
+        </div>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 text-center" style="font-size: 0.88rem;">
@@ -348,17 +370,19 @@
             </thead>
             <tbody>
                 {% for c in celulares %}
-                <tr>
+                <tr class="equipo-proveedor-row" data-estado="{{ c.estado_equipo }}">
                     <td class="ps-4 text-start">
                         <div class="fw-bold text-brand-black">{{ c.marca or '' }} {{ c.modelo_celular or c.nombre }}</div>
-                        <div class="small text-muted">{{ c.color or '' }} {% if c.memoria %}· {{ c.memoria }}{% endif %}</div>
+                        <div class="small text-muted">{{ c.color or '' }} {% if c.memoria %}· {{ c.memoria }}{% endif %}{% if c.bateria %} · Bat: {{ c.bateria }}{% endif %}</div>
                     </td>
                     <td><code class="text-dark bg-light px-2 py-1 rounded fw-bold">{{ c.imei or c.sku or '-' }}</code></td>
                     <td><span class="badge bg-light text-dark border text-capitalize">{{ c.tipo_inventario }}</span></td>
                     <td class="text-end fw-bold text-danger">${{ c.precio_costo|cop }}</td>
                     <td class="text-end fw-bold text-success">${{ c.precio_sugerido|cop }}</td>
                     <td>
-                        {% if c.cantidad_stock > 0 %}
+                        {% if c.estado_equipo == 'maneo' %}
+                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-3 py-1 rounded-pill">En Maneo</span>
+                        {% elif c.estado_equipo == 'stock' %}
                         <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill">En Stock</span>
                         {% else %}
                         <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1 rounded-pill">Vendido</span>
@@ -374,6 +398,8 @@
                         <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=sale_id_celular) }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold shadow-sm">
                             <i class="fa-solid fa-receipt me-1"></i> Ver Factura #{{ sale_id_celular }}
                         </a>
+                        {% elif c.estado_equipo == 'maneo' %}
+                        <span class="text-warning-emphasis small fw-semibold"><i class="fa-solid fa-handshake me-1"></i> Prestado en Maneo</span>
                         {% elif c.cantidad_stock <= 0 %}
                         <span class="text-secondary small fw-semibold"><i class="fa-solid fa-check-double me-1"></i> Vendido / Descontado</span>
                         {% else %}
@@ -390,6 +416,30 @@
         </table>
     </div>
 </div>
+
+<script>
+function filtrarEquiposProveedor(estado, btn) {
+    const btns = document.querySelectorAll('#equiposFilterBtns button');
+    btns.forEach(b => {
+        b.classList.remove('btn-dark', 'btn-success', 'btn-warning', 'btn-secondary', 'text-white');
+        const txt = b.textContent.trim().toLowerCase();
+        if (txt.startsWith('todos')) b.classList.add('btn-outline-dark');
+        else if (txt.startsWith('en stock')) b.classList.add('btn-outline-success');
+        else if (txt.startsWith('en maneo')) b.classList.add('btn-outline-warning');
+        else b.classList.add('btn-outline-secondary');
+    });
+    if (btn) {
+        btn.classList.remove('btn-outline-dark', 'btn-outline-success', 'btn-outline-warning', 'btn-outline-secondary');
+        if (estado === 'todos') btn.classList.add('btn-dark');
+        else if (estado === 'stock') btn.classList.add('btn-success');
+        else if (estado === 'maneo') btn.classList.add('btn-warning');
+        else btn.classList.add('btn-secondary');
+    }
+    document.querySelectorAll('.equipo-proveedor-row').forEach(row => {
+        row.style.display = (estado === 'todos' || row.dataset.estado === estado) ? '' : 'none';
+    });
+}
+</script>
 
 <!-- Modal Nueva Factura -->
 <div class="modal fade" id="modalNuevaFactura" tabindex="-1" aria-hidden="true">

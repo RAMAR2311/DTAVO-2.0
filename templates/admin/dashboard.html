@@ -409,11 +409,11 @@
                 <span class="badge bg-danger rounded-pill">Crítico</span>
             </div>
             <div class="position-relative" style="z-index: 2;">
-                <h6 class="fw-bold mb-1" style="color: var(--dtavo-text-main);">Alertas de Stock</h6>
+                <h6 class="fw-bold mb-1" style="color: var(--dtavo-text-main);">Alertas de Stock (Accesorios)</h6>
                 <h2 class="fw-bolder font-mono mb-1 text-danger">{{ productos_bajo_stock }} productos</h2>
-                <p class="small mb-0" style="color: var(--dtavo-text-sec);">Existencias limitadas (&le; 10 uds.)</p>
+                <p class="small mb-0" style="color: var(--dtavo-text-sec);">Accesorios con stock &le; 10 uds.</p>
                 <div class="mt-4 pt-2">
-                    <a href="/inventory/" class="btn btn-outline-danger w-100 rounded-pill btn-sm fw-bold">
+                    <a href="{{ url_for('inventory_bp.index', filtro='bajo_stock') }}" class="btn btn-outline-danger w-100 rounded-pill btn-sm fw-bold">
                         <i class="fa-solid fa-eye me-2"></i> Revisar Urgencias
                     </a>
                 </div>

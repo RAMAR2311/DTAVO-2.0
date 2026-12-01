@@ -24,12 +24,14 @@
                     <th class="ps-4 text-start">NOMBRE / CONTACTO</th>
                     <th class="text-start">EMPRESA</th>
                     <th>TELÉFONO</th>
+                    <th>EQUIPOS ASOCIADOS</th>
                     <th>ESTADO DE CUENTA</th>
                     <th class="text-end pe-4">ACCIONES</th>
                 </tr>
             </thead>
             <tbody class="text-nowrap">
                 {% for prov in proveedores %}
+                {% set eq = resumen_equipos.get(prov.id, {'total': 0, 'en_stock': 0, 'en_maneo': 0, 'vendidos': 0}) %}
                 <tr>
                     <td class="ps-4 text-start">
                         <div class="fw-bold text-dark">{{ prov.nombre }}</div>
@@ -46,6 +48,23 @@
                         {% endif %}
                     </td>
                     <td>
+                        {% if eq.total > 0 %}
+                            <a href="{{ url_for('providers_bp.detail', id=prov.id) }}#equipos-proveedor" class="text-decoration-none d-inline-flex align-items-center gap-1 flex-wrap justify-content-center">
+                                {% if eq.en_stock > 0 %}
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">{{ eq.en_stock }} en stock</span>
+                                {% endif %}
+                                {% if eq.en_maneo > 0 %}
+                                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill px-2 py-1">{{ eq.en_maneo }} en maneo</span>
+                                {% endif %}
+                                {% if eq.vendidos > 0 %}
+                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2 py-1">{{ eq.vendidos }} vendido{{ 's' if eq.vendidos != 1 else '' }}</span>
+                                {% endif %}
+                            </a>
+                        {% else %}
+                            <span class="text-muted small">Sin equipos</span>
+                        {% endif %}
+                    </td>
+                    <td>
                         {% set saldo = prov.saldo_pendiente %}
                         {% if saldo > 0 %}
                             <span class="badge bg-danger rounded-pill px-3 shadow-sm">Deuda: ${{ saldo|cop }}</span>
@@ -56,8 +75,8 @@
                         {% endif %}
                     </td>
                     <td class="text-end pe-4">
-                        <a href="{{ url_for('providers_bp.detail', id=prov.id) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold me-1" title="Ver Estado de Cuenta">
-                            <i class="fa-solid fa-folder-open me-1"></i> Ver Cuenta
+                        <a href="{{ url_for('providers_bp.detail', id=prov.id) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold me-1" title="Ver Estado de Cuenta y Equipos">
+                            <i class="fa-solid fa-folder-open me-1"></i> Ver Cuenta ({{ eq.total }})
                         </a>
                         <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold me-1" data-bs-toggle="modal" data-bs-target="#modalEditarProveedor{{ prov.id }}" title="Editar Proveedor">
                             <i class="fa-solid fa-pen-to-square me-1"></i> Editar
@@ -105,7 +124,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="5" class="text-center py-5 text-muted">
+                    <td colspan="6" class="text-center py-5 text-muted">
                         <i class="fa-solid fa-truck-fast fs-1 mb-3 opacity-50"></i>
                         <h5>No hay proveedores registrados aún.</h5>
                         <p>Haz clic en "Registrar Proveedor" para comenzar.</p>

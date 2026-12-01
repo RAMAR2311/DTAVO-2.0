@@ -96,9 +96,34 @@
                         <label class="form-label fw-bold small text-muted text-uppercase">Batería (%)</label>
                         <input type="text" name="bateria" class="form-control" value="{{ celular.bateria if celular else '' }}" placeholder="Ej: 85% o N/A">
                     </div>
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label fw-bold small text-muted text-uppercase">Proveedor</label>
-                        <input type="text" name="proveedor" class="form-control" value="{{ celular.proveedor if celular else '' }}" placeholder="Ej: Mayorista A, Retoma">
+                    <div class="col-md-4 mb-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="form-label fw-bold small text-muted text-uppercase mb-1">Proveedor</label>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-bold" style="font-size: 0.72rem;" onclick="abrirModalNuevoProveedor()">
+                                <i class="fa-solid fa-plus-circle me-1"></i>Nuevo Proveedor
+                            </button>
+                        </div>
+                        <div class="input-group">
+                            <select name="proveedor" id="celular_proveedor" class="form-select fw-semibold">
+                                <option value="">-- Sin Proveedor / Propio --</option>
+                                {% set prov_actual = proveedor_seleccionado|default(celular.proveedor if celular else '') %}
+                                {% set ns_prov = namespace(encontrado=false) %}
+                                {% for prov in proveedores|default([]) %}
+                                    {% if prov_actual and prov_actual|lower == prov.nombre|lower %}
+                                        {% set ns_prov.encontrado = true %}
+                                        <option value="{{ prov.nombre }}" selected>{{ prov.nombre }}</option>
+                                    {% else %}
+                                        <option value="{{ prov.nombre }}">{{ prov.nombre }}</option>
+                                    {% endif %}
+                                {% endfor %}
+                                {% if prov_actual and not ns_prov.encontrado %}
+                                    <option value="{{ prov_actual }}" selected>{{ prov_actual }}</option>
+                                {% endif %}
+                            </select>
+                            <button type="button" class="btn btn-primary" onclick="abrirModalNuevoProveedor()" title="Registrar nuevo proveedor">
+                                <i class="fa-solid fa-plus"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="col-md-3 mb-3">
                         <label class="form-label fw-bold small text-muted text-uppercase">Inventario</label>
@@ -208,6 +233,41 @@
                 <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
                 <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" onclick="guardarNuevaMarcaModal()">
                     <i class="fa-solid fa-check me-1"></i> Agregar Marca
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Agregar Nuevo Proveedor -->
+<div class="modal fade" id="modalNuevoProveedorCelular" tabindex="-1" aria-labelledby="modalNuevoProveedorCelularLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0 rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-brand-black" id="modalNuevoProveedorCelularLabel">
+                    <i class="fa-solid fa-truck-field text-primary me-2"></i>Agregar Nuevo Proveedor
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body py-3">
+                <p class="text-muted small mb-3">El proveedor quedará guardado en Gestión de Proveedores y seleccionado para este equipo.</p>
+                <div class="mb-3">
+                    <label class="form-label fw-bold small text-muted text-uppercase">Nombre del Proveedor <span class="text-danger">*</span></label>
+                    <input type="text" id="modal_prov_nombre" class="form-control fw-semibold" placeholder="Ej: Iván Ring, Sebastián Tote">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold small text-muted text-uppercase">Empresa (Opcional)</label>
+                    <input type="text" id="modal_prov_empresa" class="form-control" placeholder="Ej: Distribuidora Móvil S.A.S.">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label fw-bold small text-muted text-uppercase">Teléfono / WhatsApp (Opcional)</label>
+                    <input type="text" id="modal_prov_telefono" class="form-control" placeholder="Ej: 3001234567">
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" id="btnGuardarProveedorModal" onclick="guardarNuevoProveedorModal()">
+                    <i class="fa-solid fa-check me-1"></i> Guardar y Seleccionar
                 </button>
             </div>
         </div>
@@ -489,6 +549,78 @@
         if (e.key === 'Enter') {
             e.preventDefault();
             guardarNuevaMarcaModal();
+        }
+    });
+
+    function abrirModalNuevoProveedor() {
+        document.getElementById('modal_prov_nombre').value = '';
+        document.getElementById('modal_prov_empresa').value = '';
+        document.getElementById('modal_prov_telefono').value = '';
+        const modal = new bootstrap.Modal(document.getElementById('modalNuevoProveedorCelular'));
+        modal.show();
+        setTimeout(() => document.getElementById('modal_prov_nombre').focus(), 400);
+    }
+
+    async function guardarNuevoProveedorModal() {
+        const nombreInput = document.getElementById('modal_prov_nombre');
+        const nombre = nombreInput.value.trim();
+        const empresa = document.getElementById('modal_prov_empresa').value.trim();
+        const telefono = document.getElementById('modal_prov_telefono').value.trim();
+        const btn = document.getElementById('btnGuardarProveedorModal');
+
+        if (!nombre) {
+            alert('Por favor ingresa el nombre del proveedor.');
+            nombreInput.focus();
+            return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Guardando...';
+
+        try {
+            const csrfToken = document.querySelector('input[name="csrf_token"]') ? document.querySelector('input[name="csrf_token"]').value : '';
+            const formData = new FormData();
+            formData.append('csrf_token', csrfToken);
+            formData.append('nombre', nombre);
+            formData.append('empresa', empresa);
+            formData.append('telefono', telefono);
+
+            const resp = await fetch('/proveedores/api/crear_rapido', {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken },
+                body: formData
+            });
+            const data = await resp.json();
+
+            if (data.success && data.provider) {
+                const sel = document.getElementById('celular_proveedor');
+                let existingOpt = Array.from(sel.options).find(
+                    opt => opt.value.toLowerCase() === data.provider.nombre.toLowerCase()
+                );
+                if (!existingOpt) {
+                    existingOpt = new Option(data.provider.nombre, data.provider.nombre, true, true);
+                    sel.add(existingOpt);
+                }
+                sel.value = existingOpt.value;
+
+                const modalEl = document.getElementById('modalNuevoProveedorCelular');
+                const modal = bootstrap.Modal.getInstance(modalEl);
+                if (modal) modal.hide();
+            } else {
+                alert(data.message || 'No se pudo guardar el proveedor.');
+            }
+        } catch (e) {
+            alert('Error de conexión al guardar el proveedor: ' + e);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Guardar y Seleccionar';
+        }
+    }
+
+    document.getElementById('modal_prov_nombre').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            guardarNuevoProveedorModal();
         }
     });
 

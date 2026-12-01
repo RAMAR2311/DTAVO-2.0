@@ -1,8 +1,17 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app, send_file
 from flask_login import login_required, current_user
 from sqlalchemy import or_
-from models import db, Product, Sale, SaleDetail, SalePayment, ProductVariant, ArqueoCaja, Maneo, StockAdjustment, DeviceReference
+from models import (
+    db, Product, Sale, SaleDetail, SalePayment, ProductVariant, ArqueoCaja,
+    Maneo, StockAdjustment, DeviceReference, Provider, InventoryAudit, InventoryAuditItem
+)
 from decorators import admin_required
+from services.provider_service import (
+    asegurar_proveedor,
+    buscar_proveedor_por_nombre,
+    obtener_cache_proveedores,
+    sincronizar_proveedores_desde_productos,
+)
 from datetime import datetime
 import pytz
 import os
@@ -10,6 +19,19 @@ from werkzeug.utils import secure_filename
 from decimal import Decimal
 
 celulares_bp = Blueprint('celulares_bp', __name__)
+
+def _obtener_imagen_referencia(marca, modelo_celular):
+    """Obtiene el nombre de archivo de imagen guardado para una marca y referencia."""
+    if not marca or not modelo_celular:
+        return None
+    ref = DeviceReference.query.filter(
+        DeviceReference.marca.ilike(marca.strip()),
+        DeviceReference.nombre.ilike(modelo_celular.strip()),
+        DeviceReference.imagen.isnot(None),
+        DeviceReference.imagen != '',
+    ).first()
+    return ref.imagen if ref else None
+
 
 def obtener_hora_bogota():
     return datetime.now(pytz.timezone('America/Bogota')).replace(tzinfo=None)
@@ -91,6 +113,19 @@ def inventario():
         page=page, per_page=per_page, error_out=False
     )
 
+    auditoria_activa = InventoryAudit.query.options(
+        selectinload(InventoryAudit.items)
+    ).filter_by(estado='EN_CURSO').order_by(InventoryAudit.fecha_inicio.desc()).first()
+    auditoria_ref = auditoria_activa or InventoryAudit.query.options(
+        selectinload(InventoryAudit.items)
+    ).order_by(InventoryAudit.fecha_inicio.desc()).first()
+
+    verificados_map = {}
+    if auditoria_ref:
+        for it in auditoria_ref.items:
+            if it.verificado:
+                verificados_map[it.product_id] = it.fecha_verificacion
+
     return render_template('celulares/inventario.html', 
                            celulares=paginacion.items,
                            paginacion=paginacion,
@@ -102,7 +137,11 @@ def inventario():
                            stock_activo=stock_activo,
                            costo_total=costo_total,
                            ventas_estimadas=ventas_estimadas,
-                           celulares_en_maneo=celulares_en_maneo)
+                           celulares_en_maneo=celulares_en_maneo,
+                           auditoria_activa=auditoria_activa,
+                           auditoria_ref=auditoria_ref,
+                           verificados_map=verificados_map,
+                           marcas_disponibles=_obtener_marcas_disponibles())
 
 @celulares_bp.route('/prestar/<int:id>', methods=['POST'])
 @login_required
@@ -236,6 +275,8 @@ def _obtener_marcas_disponibles():
 @admin_required
 def nuevo_celular():
     marcas_disponibles = _obtener_marcas_disponibles()
+    sincronizar_proveedores_desde_productos()
+    proveedores_disponibles = Provider.query.order_by(Provider.nombre.asc()).all()
     if request.method == 'POST':
         marca = request.form.get('marca', '').strip()
         modelo_celular = request.form.get('modelo_celular', '').strip()
@@ -266,7 +307,7 @@ def nuevo_celular():
             existente = Product.query.filter_by(imei=imei).first()
             if existente:
                 flash(f'El IMEI "{imei}" ya se encuentra registrado en el sistema (Producto: {existente.nombre}). No se pueden duplicar IMEIs.', 'danger')
-                return render_template('celulares/form_celular.html', celular=None, marcas_disponibles=marcas_disponibles)
+                return render_template('celulares/form_celular.html', celular=None, marcas_disponibles=marcas_disponibles, proveedores=proveedores_disponibles)
         
         precio_costo_str = request.form.get('precio_costo', '0').replace(',', '')
         precio_sugerido_str = request.form.get('precio_sugerido', '0').replace(',', '')
@@ -291,6 +332,8 @@ def nuevo_celular():
                     os.makedirs(upload_folder)
                 file.save(os.path.join(upload_folder, filename))
                 imagen_filename = filename
+        if not imagen_filename:
+            imagen_filename = _obtener_imagen_referencia(marca, modelo_celular)
         
         nuevo = Product(
             nombre=nombre_completo,
@@ -314,6 +357,7 @@ def nuevo_celular():
         
         try:
             db.session.add(nuevo)
+            asegurar_proveedor(proveedor, auto_flush=False)
             db.session.commit()
             flash(f'{tipo_dispositivo} ingresado al inventario exitosamente.', 'success')
             return redirect(url_for('celulares_bp.inventario'))
@@ -325,7 +369,7 @@ def nuevo_celular():
             db.session.rollback()
             flash(f'Error al registrar el dispositivo: {str(e)}', 'danger')
 
-    return render_template('celulares/form_celular.html', celular=None, marcas_disponibles=marcas_disponibles)
+    return render_template('celulares/form_celular.html', celular=None, marcas_disponibles=marcas_disponibles, proveedores=proveedores_disponibles)
 
 @celulares_bp.route('/editar/<int:id>', methods=['GET', 'POST'])
 @login_required
@@ -337,6 +381,10 @@ def editar_celular(id):
         return redirect(url_for('celulares_bp.inventario'))
         
     marcas_disponibles = _obtener_marcas_disponibles()
+    sincronizar_proveedores_desde_productos()
+    proveedores_disponibles = Provider.query.order_by(Provider.nombre.asc()).all()
+    prov_match = buscar_proveedor_por_nombre(celular.proveedor) if celular.proveedor else None
+    proveedor_seleccionado = prov_match.nombre if prov_match else (celular.proveedor or '')
     if request.method == 'POST':
         imei_val = request.form.get('imei', '').strip() or None
         imei2_val = request.form.get('imei2', '').strip() or None
@@ -345,7 +393,7 @@ def editar_celular(id):
             existente = Product.query.filter(Product.imei == imei_val, Product.id != id).first()
             if existente:
                 flash(f'El IMEI "{imei_val}" ya pertenece a otro celular registrado ({existente.nombre}).', 'danger')
-                return render_template('celulares/form_celular.html', celular=celular, marcas_disponibles=marcas_disponibles)
+                return render_template('celulares/form_celular.html', celular=celular, marcas_disponibles=marcas_disponibles, proveedores=proveedores_disponibles, proveedor_seleccionado=proveedor_seleccionado)
 
         celular.marca = request.form.get('marca', '').strip()
         celular.modelo_celular = request.form.get('modelo_celular', '').strip()
@@ -398,6 +446,7 @@ def editar_celular(id):
                 celular.imagen = filename
             
         try:
+            asegurar_proveedor(celular.proveedor, auto_flush=False)
             db.session.commit()
             flash('Celular actualizado exitosamente.', 'success')
             return redirect(url_for('celulares_bp.inventario'))
@@ -408,7 +457,7 @@ def editar_celular(id):
             db.session.rollback()
             flash(f'Error al actualizar: {str(e)}', 'danger')
             
-    return render_template('celulares/form_celular.html', celular=celular, marcas_disponibles=marcas_disponibles)
+    return render_template('celulares/form_celular.html', celular=celular, marcas_disponibles=marcas_disponibles, proveedores=proveedores_disponibles, proveedor_seleccionado=proveedor_seleccionado)
 
 @celulares_bp.route('/eliminar/<int:id>', methods=['POST'])
 @login_required
@@ -557,8 +606,8 @@ def venta():
 
         # Registrar factura al proveedor si corresponde
         if celular.proveedor:
-            from models import Provider, ProviderInvoice
-            provider_obj = Provider.query.filter(Provider.nombre.ilike(celular.proveedor.strip())).first()
+            from models import ProviderInvoice
+            provider_obj = buscar_proveedor_por_nombre(celular.proveedor)
             if provider_obj and celular.precio_costo and float(celular.precio_costo) > 0:
                 ref_factura = celular.modelo_celular if celular.modelo_celular else celular.nombre
                 if celular.imei:
@@ -702,6 +751,7 @@ def importar_excel():
         
         exitosos = 0
         omitidos = 0
+        providers_cache = obtener_cache_proveedores()
         
         for index, row in df.iterrows():
             imei1 = str(row['IMEI 1']).strip()
@@ -785,10 +835,12 @@ def importar_excel():
                 imei=imei1,
                 imei2=imei2,
                 proveedor=proveedor,
-                inventario=inventario
+                inventario=inventario,
+                imagen=_obtener_imagen_referencia(marca, referencia),
             )
             
             db.session.add(nuevo)
+            asegurar_proveedor(proveedor, providers_cache=providers_cache, auto_flush=False)
             exitosos += 1
             
         db.session.commit()
@@ -1004,4 +1056,324 @@ def trazabilidad():
                            imei=clean_imei,
                            producto_info=producto_info,
                            eventos=eventos)
+
+
+def _sincronizar_items_auditoria_activa(auditoria):
+    """Agrega al plan en curso cualquier celular con stock activo ingresado después de iniciarlo."""
+    if not auditoria or auditoria.estado != 'EN_CURSO':
+        return
+    existentes_ids = {it.product_id for it in auditoria.items}
+    activos = Product.query.filter(
+        Product.tipo_inventario == 'celulares',
+        Product.cantidad_stock > 0
+    ).all()
+    agregados = 0
+    for c in activos:
+        if c.id not in existentes_ids:
+            db.session.add(InventoryAuditItem(audit_id=auditoria.id, product_id=c.id, verificado=False))
+            agregados += 1
+    if agregados > 0:
+        db.session.commit()
+
+
+@celulares_bp.route('/verificacion', methods=['GET'])
+@login_required
+def verificacion_inventario():
+    from sqlalchemy.orm import selectinload, joinedload
+    audit_id = request.args.get('audit_id', type=int)
+
+    auditoria = None
+    if audit_id:
+        auditoria = InventoryAudit.query.options(
+            selectinload(InventoryAudit.items).joinedload(InventoryAuditItem.producto),
+            selectinload(InventoryAudit.items).joinedload(InventoryAuditItem.verificado_por),
+        ).get_or_404(audit_id)
+    else:
+        auditoria = InventoryAudit.query.options(
+            selectinload(InventoryAudit.items).joinedload(InventoryAuditItem.producto),
+            selectinload(InventoryAudit.items).joinedload(InventoryAuditItem.verificado_por),
+        ).filter_by(estado='EN_CURSO').order_by(InventoryAudit.fecha_inicio.desc()).first()
+
+    if auditoria and auditoria.estado == 'EN_CURSO':
+        _sincronizar_items_auditoria_activa(auditoria)
+        auditoria = InventoryAudit.query.options(
+            selectinload(InventoryAudit.items).joinedload(InventoryAuditItem.producto),
+            selectinload(InventoryAudit.items).joinedload(InventoryAuditItem.verificado_por),
+        ).get(auditoria.id)
+
+    auditorias_recientes = InventoryAudit.query.options(
+        selectinload(InventoryAudit.items),
+        joinedload(InventoryAudit.usuario),
+    ).order_by(InventoryAudit.fecha_inicio.desc()).limit(10).all()
+
+    items_ordenados = []
+    proveedores_en_auditoria = []
+    if auditoria:
+        items_ordenados = sorted(
+            auditoria.items,
+            key=lambda it: (
+                1 if it.verificado else 0,
+                (it.producto.marca or '') if it.producto else '',
+                (it.producto.modelo_celular or '') if it.producto else '',
+            )
+        )
+        provs = sorted({
+            it.producto.proveedor.strip()
+            for it in auditoria.items
+            if it.producto and it.producto.proveedor and it.producto.proveedor.strip()
+        })
+        proveedores_en_auditoria = provs
+
+    return render_template(
+        'celulares/verificacion.html',
+        auditoria=auditoria,
+        items=items_ordenados,
+        auditorias_recientes=auditorias_recientes,
+        proveedores_en_auditoria=proveedores_en_auditoria,
+    )
+
+
+@celulares_bp.route('/verificacion/iniciar', methods=['POST'])
+@login_required
+def iniciar_verificacion():
+    existente = InventoryAudit.query.filter_by(estado='EN_CURSO').first()
+    if existente:
+        flash('Ya existe una jornada de verificación en curso. Puedes continuarla o finalizarla primero.', 'info')
+        return redirect(url_for('celulares_bp.verificacion_inventario'))
+
+    notas = request.form.get('notas', '').strip() or None
+    nueva = InventoryAudit(
+        usuario_id=current_user.id,
+        estado='EN_CURSO',
+        notas=notas,
+        fecha_inicio=obtener_hora_bogota(),
+    )
+    db.session.add(nueva)
+    db.session.flush()
+
+    activos = Product.query.filter(
+        Product.tipo_inventario == 'celulares',
+        Product.cantidad_stock > 0
+    ).order_by(Product.marca.asc(), Product.modelo_celular.asc()).all()
+
+    for c in activos:
+        db.session.add(InventoryAuditItem(audit_id=nueva.id, product_id=c.id, verificado=False))
+
+    db.session.commit()
+    flash(f'Plan de verificación #{nueva.id} iniciado con {len(activos)} equipos activos para revisar.', 'success')
+    return redirect(url_for('celulares_bp.verificacion_inventario'))
+
+
+@celulares_bp.route('/verificacion/escanear', methods=['POST'])
+@login_required
+def escanear_verificacion():
+    from sqlalchemy.orm import selectinload, joinedload
+    data = request.get_json(silent=True) or {}
+    audit_id = data.get('audit_id')
+    imei_raw = (data.get('imei') or '').strip()
+    product_id = data.get('product_id')
+
+    auditoria = InventoryAudit.query.options(
+        selectinload(InventoryAudit.items).joinedload(InventoryAuditItem.producto),
+    ).get(audit_id)
+    if not auditoria:
+        return jsonify({'success': False, 'status': 'error', 'message': 'Auditoría no encontrada.'}), 404
+    if auditoria.estado != 'EN_CURSO':
+        return jsonify({'success': False, 'status': 'closed', 'message': 'Esta verificación ya fue finalizada.'}), 400
+
+    item_match = None
+    if product_id is not None:
+        item_match = next((it for it in auditoria.items if it.product_id == int(product_id)), None)
+    elif imei_raw:
+        query_norm = imei_raw.lower()
+        for it in auditoria.items:
+            p = it.producto
+            if not p:
+                continue
+            if ((p.imei and p.imei.strip().lower() == query_norm)
+                    or (p.imei2 and p.imei2.strip().lower() == query_norm)
+                    or (p.sku and p.sku.strip().lower() == query_norm)):
+                item_match = it
+                break
+    else:
+        return jsonify({'success': False, 'status': 'error', 'message': 'Ingresa o escanea un IMEI.'}), 400
+
+    if item_match:
+        p = item_match.producto
+        nombre_eq = f"{p.marca or ''} {p.modelo_celular or p.nombre}".strip()
+        if product_id is not None and data.get('toggle'):
+            item_match.verificado = not item_match.verificado
+            item_match.fecha_verificacion = obtener_hora_bogota() if item_match.verificado else None
+            item_match.verificado_por_id = current_user.id if item_match.verificado else None
+            db.session.commit()
+            status = 'verified' if item_match.verificado else 'unverified'
+            msg = f"Equipo marcado como {'VERIFICADO' if item_match.verificado else 'PENDIENTE'}: {nombre_eq}."
+        elif item_match.verificado:
+            status = 'already_verified'
+            hora_txt = item_match.fecha_verificacion.strftime('%d/%m %H:%M') if item_match.fecha_verificacion else ''
+            msg = f"Este equipo ya estaba verificado ({nombre_eq} · {hora_txt})."
+        else:
+            item_match.verificado = True
+            item_match.fecha_verificacion = obtener_hora_bogota()
+            item_match.verificado_por_id = current_user.id
+            db.session.commit()
+            status = 'verified'
+            msg = f"¡Verificado! {nombre_eq} (IMEI: {p.imei or p.sku})"
+
+        return jsonify({
+            'success': True,
+            'status': status,
+            'message': msg,
+            'item': {
+                'id': item_match.id,
+                'product_id': item_match.product_id,
+                'verificado': item_match.verificado,
+                'fecha_verificacion': item_match.fecha_verificacion.strftime('%d/%m/%Y %H:%M') if item_match.fecha_verificacion else '',
+                'verificado_por': current_user.nombre,
+                'imei': p.imei or p.sku or '',
+                'nombre': nombre_eq,
+            },
+            'stats': {
+                'total': auditoria.total_items,
+                'verificados': auditoria.total_verificados,
+                'faltantes': auditoria.total_faltantes,
+            }
+        })
+
+    # Si no está en los activos de la auditoría, rastrearlo en toda la BD
+    clean_q = imei_raw.replace('-EXT', '').strip()
+    encontrado = Product.query.filter(
+        or_(
+            Product.imei == imei_raw,
+            Product.imei2 == imei_raw,
+            Product.imei == clean_q,
+            Product.imei2 == clean_q,
+            Product.sku == imei_raw,
+        )
+    ).first()
+
+    if encontrado:
+        nombre_enc = f"{encontrado.marca or ''} {encontrado.modelo_celular or encontrado.nombre}".strip()
+        if encontrado.maneo_activo:
+            detalle = f"⚠️ '{nombre_enc}' figura EN MANEO (prestado a {encontrado.maneo_activo.local_vecino})."
+        elif (encontrado.cantidad_stock or 0) <= 0:
+            detalle = f"⚠️ '{nombre_enc}' figura como VENDIDO / sin stock en tienda."
+        else:
+            detalle = f"⚠️ '{nombre_enc}' pertenece a '{encontrado.tipo_inventario}', fuera de esta lista."
+        return jsonify({
+            'success': False,
+            'status': 'not_in_audit',
+            'message': detalle,
+            'trace_url': url_for('celulares_bp.trazabilidad', imei=encontrado.imei or clean_q),
+        }), 200
+
+    return jsonify({
+        'success': False,
+        'status': 'not_found',
+        'message': f"❌ El IMEI '{imei_raw}' no existe en el inventario ni en historial."
+    }), 200
+
+
+@celulares_bp.route('/verificacion/<int:audit_id>/finalizar', methods=['POST'])
+@login_required
+def finalizar_verificacion(audit_id):
+    auditoria = InventoryAudit.query.get_or_404(audit_id)
+    if auditoria.estado == 'EN_CURSO':
+        notas = request.form.get('notas', '').strip()
+        if notas:
+            auditoria.notas = notas
+        auditoria.estado = 'FINALIZADA'
+        auditoria.fecha_fin = obtener_hora_bogota()
+        db.session.commit()
+        flash(
+            f'Verificación #{auditoria.id} finalizada: {auditoria.total_verificados} verificados, '
+            f'{auditoria.total_faltantes} faltantes.',
+            'success' if auditoria.total_faltantes == 0 else 'warning'
+        )
+    return redirect(url_for('celulares_bp.verificacion_inventario', audit_id=auditoria.id))
+
+
+@celulares_bp.route('/verificacion/<int:audit_id>/cancelar', methods=['POST'])
+@login_required
+def cancelar_verificacion(audit_id):
+    auditoria = InventoryAudit.query.get_or_404(audit_id)
+    if auditoria.estado == 'EN_CURSO':
+        db.session.delete(auditoria)
+        db.session.commit()
+        flash('Verificación cancelada.', 'info')
+    return redirect(url_for('celulares_bp.inventario'))
+
+
+@celulares_bp.route('/verificacion/item/<int:item_id>/nota', methods=['POST'])
+@login_required
+def guardar_nota_verificacion(item_id):
+    item = InventoryAuditItem.query.get_or_404(item_id)
+    data = request.get_json(silent=True) or {}
+    item.observacion = (data.get('observacion') or '').strip()[:255] or None
+    db.session.commit()
+    return jsonify({'success': True, 'observacion': item.observacion or ''})
+
+
+@celulares_bp.route('/api/referencias/foto_actual', methods=['GET'])
+@login_required
+def obtener_foto_referencia_api():
+    marca = request.args.get('marca', '').strip()
+    modelo = request.args.get('modelo', '').strip()
+    img = _obtener_imagen_referencia(marca, modelo)
+    return jsonify({
+        'success': True,
+        'imagen': img,
+        'imagen_url': url_for('static', filename=f'uploads/{img}') if img else None,
+    })
+
+
+@celulares_bp.route('/api/referencias/foto', methods=['POST'])
+@login_required
+def subir_foto_referencia():
+    marca = request.form.get('marca', '').strip()
+    modelo = request.form.get('modelo_celular', '').strip()
+    aplicar_existentes = request.form.get('aplicar_existentes', '1') == '1'
+
+    if not marca or not modelo:
+        return jsonify({'success': False, 'message': 'Selecciona marca y referencia.'}), 400
+
+    file = request.files.get('imagen')
+    if not file or not file.filename:
+        return jsonify({'success': False, 'message': 'Selecciona o toma una foto.'}), 400
+
+    filename = secure_filename(file.filename)
+    filename = f"ref_{datetime.now().strftime('%Y%m%d%H%M%S')}_{filename}"
+    upload_folder = current_app.config['UPLOAD_FOLDER']
+    os.makedirs(upload_folder, exist_ok=True)
+    file.save(os.path.join(upload_folder, filename))
+
+    ref = DeviceReference.query.filter(
+        DeviceReference.marca.ilike(marca),
+        DeviceReference.nombre.ilike(modelo),
+    ).first()
+    if not ref:
+        ref = DeviceReference(marca=marca, nombre=modelo, categoria='Referencias Agregadas', imagen=filename)
+        db.session.add(ref)
+    else:
+        ref.imagen = filename
+
+    actualizados = 0
+    if aplicar_existentes:
+        equipos = Product.query.filter(
+            Product.tipo_inventario == 'celulares',
+            Product.marca.ilike(marca),
+            Product.modelo_celular.ilike(modelo),
+        ).all()
+        for eq in equipos:
+            eq.imagen = filename
+            actualizados += 1
+
+    db.session.commit()
+    return jsonify({
+        'success': True,
+        'imagen': filename,
+        'imagen_url': url_for('static', filename=f'uploads/{filename}'),
+        'actualizados': actualizados,
+        'message': f'Foto guardada para {marca} {modelo} y aplicada a {actualizados} equipo(s).'
+    })
 

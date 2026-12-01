@@ -150,6 +150,10 @@ def create_app():
 
     # Auto-parcheador de esquema de base de datos para prevenir errores 500 en producción por columnas faltantes
     with app.app_context():
+        try:
+            db.create_all()
+        except Exception:
+            db.session.rollback()
         queries = [
             "ALTER TABLE provider_invoices ADD COLUMN sale_id INTEGER REFERENCES sales(id) ON DELETE SET NULL;",
             "ALTER TABLE sales ADD COLUMN provider_id INTEGER REFERENCES providers(id) ON DELETE SET NULL;",
@@ -161,7 +165,8 @@ def create_app():
             "ALTER TABLE sale_details ADD COLUMN ok_inventario BOOLEAN DEFAULT FALSE;",
             "ALTER TABLE arqueo_caja ADD COLUMN efectivo_fisico NUMERIC(14, 2) DEFAULT 0.0;",
             "ALTER TABLE arqueo_caja ADD COLUMN diferencia NUMERIC(14, 2) DEFAULT 0.0;",
-            "ALTER TABLE arqueo_caja ADD COLUMN observacion_diferencia TEXT;"
+            "ALTER TABLE arqueo_caja ADD COLUMN observacion_diferencia TEXT;",
+            "ALTER TABLE device_references ADD COLUMN imagen VARCHAR(255);"
         ]
         for q in queries:
             try:

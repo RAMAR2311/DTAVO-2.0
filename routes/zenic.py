@@ -410,7 +410,10 @@ def _t_consultar_inventario(args: dict) -> dict:
     productos = Product.query.filter(Product.tipo_inventario.in_(tipos)).all()
 
     sin_stock = [p for p in productos if p.total_stock == 0]
-    stock_bajo = [p for p in productos if 0 < p.total_stock <= umbral]
+    stock_bajo = [
+        p for p in productos
+        if (tipo != 'todos' or p.tipo_inventario in ('tienda', 'bodega')) and 0 < p.total_stock <= umbral
+    ]
     valor = sum(float(p.precio_costo or 0) * p.total_stock for p in productos)
     valor_venta = sum(float(p.precio_sugerido or 0) * p.total_stock for p in productos)
 
@@ -835,6 +838,9 @@ def _w_registrar_celular(args: dict) -> dict:
         fecha_creacion=obtener_hora_bogota(),
     )
     db.session.add(celular)
+    if celular.proveedor:
+        from services.provider_service import asegurar_proveedor
+        asegurar_proveedor(celular.proveedor, auto_flush=False)
     db.session.commit()
 
     return {
@@ -972,9 +978,8 @@ def _w_registrar_venta(args: dict) -> dict:
 
             # Facturación automática al proveedor (misma regla que el módulo de ventas)
             if producto.proveedor and producto.tipo_inventario in ('celulares', 'externos'):
-                proveedor_obj = Provider.query.filter(
-                    Provider.nombre.ilike(producto.proveedor.strip())
-                ).first()
+                from services.provider_service import buscar_proveedor_por_nombre
+                proveedor_obj = buscar_proveedor_por_nombre(producto.proveedor)
                 if proveedor_obj and producto.precio_costo and producto.precio_costo > 0:
                     referencia = producto.modelo_celular or producto.nombre
                     if producto.imei:

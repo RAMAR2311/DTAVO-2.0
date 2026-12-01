@@ -109,8 +109,12 @@ def editar_vendedor(id):
 @admin_required
 def dashboard():
     # Se obtienen métricas clave para que el administrador tenga un resumen rápido de las operaciones del negocio
+    from sqlalchemy.orm import selectinload
     total_productos = Product.query.count()
-    productos_bajo_stock = Product.query.filter(Product.cantidad_stock <= 10).count()
+    accesorios_tienda = Product.query.options(selectinload(Product.variantes)).filter(
+        Product.tipo_inventario.in_(['tienda', 'bodega'])
+    ).all()
+    productos_bajo_stock = sum(1 for p in accesorios_tienda if p.total_stock <= 10)
     maneos_activos = Maneo.query.filter_by(estado='PENDIENTE').count()
     
     mes_filtro = request.args.get('mes')
@@ -385,8 +389,9 @@ def maneos_facturar(id):
         # Facturación automática al proveedor si es un celular/externo con proveedor y costo
         prod = maneo.producto
         if prod.proveedor and prod.tipo_inventario in ['celulares', 'externos']:
-            from models import Provider, ProviderInvoice
-            provider_obj = Provider.query.filter(Provider.nombre.ilike(prod.proveedor.strip())).first()
+            from models import ProviderInvoice
+            from services.provider_service import buscar_proveedor_por_nombre
+            provider_obj = buscar_proveedor_por_nombre(prod.proveedor)
             if provider_obj and prod.precio_costo and prod.precio_costo > 0:
                 ref_factura = prod.modelo_celular if prod.modelo_celular else prod.nombre
                 if prod.imei:

@@ -713,6 +713,7 @@ class DeviceReference(db.Model):
     marca = db.Column(db.String(100), nullable=False, index=True)
     nombre = db.Column(db.String(150), nullable=False)
     categoria = db.Column(db.String(100), nullable=True, default='Referencias Agregadas')
+    imagen = db.Column(db.String(255), nullable=True)
     fecha_creacion = db.Column(db.DateTime, default=obtener_hora_bogota)
 
     __table_args__ = (
@@ -721,4 +722,58 @@ class DeviceReference(db.Model):
 
     def __init__(self, **kwargs):
         super(DeviceReference, self).__init__(**kwargs)
+
+
+class InventoryAudit(db.Model):
+    """Plan o jornada de verificación física de inventario (IMEI por IMEI)."""
+    __tablename__ = 'inventory_audits'
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    estado = db.Column(db.String(20), nullable=False, default='EN_CURSO', index=True)  # 'EN_CURSO' | 'FINALIZADA'
+    notas = db.Column(db.Text, nullable=True)
+    fecha_inicio = db.Column(db.DateTime, default=obtener_hora_bogota)
+    fecha_fin = db.Column(db.DateTime, nullable=True)
+
+    usuario = db.relationship('User', foreign_keys=[usuario_id])
+    items = db.relationship('InventoryAuditItem', backref='auditoria', lazy=True, cascade='all, delete-orphan')
+
+    def __init__(self, **kwargs):
+        super(InventoryAudit, self).__init__(**kwargs)
+
+    @property
+    def total_items(self):
+        return len(self.items)
+
+    @property
+    def total_verificados(self):
+        return sum(1 for it in self.items if it.verificado)
+
+    @property
+    def total_faltantes(self):
+        return sum(1 for it in self.items if not it.verificado)
+
+
+class InventoryAuditItem(db.Model):
+    """Registro individual de verificación de un equipo dentro de una auditoría."""
+    __tablename__ = 'inventory_audit_items'
+
+    id = db.Column(db.Integer, primary_key=True)
+    audit_id = db.Column(db.Integer, db.ForeignKey('inventory_audits.id'), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False, index=True)
+    verificado = db.Column(db.Boolean, nullable=False, default=False)
+    fecha_verificacion = db.Column(db.DateTime, nullable=True)
+    verificado_por_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    observacion = db.Column(db.String(255), nullable=True)
+
+    producto = db.relationship('Product', foreign_keys=[product_id])
+    verificado_por = db.relationship('User', foreign_keys=[verificado_por_id])
+
+    __table_args__ = (
+        db.UniqueConstraint('audit_id', 'product_id', name='uq_audit_product'),
+    )
+
+    def __init__(self, **kwargs):
+        super(InventoryAuditItem, self).__init__(**kwargs)
+
 

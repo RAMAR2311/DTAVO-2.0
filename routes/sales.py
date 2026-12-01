@@ -209,7 +209,8 @@ def procesar_venta():
                 
                 # Facturación automática al proveedor para productos asociados a un proveedor
                 if producto.proveedor and producto.tipo_inventario in ['celulares', 'externos']:
-                    provider_obj = Provider.query.filter(Provider.nombre.ilike(producto.proveedor.strip())).first()
+                    from services.provider_service import buscar_proveedor_por_nombre
+                    provider_obj = buscar_proveedor_por_nombre(producto.proveedor)
                     if provider_obj and producto.precio_costo and producto.precio_costo > 0:
                         from models import ProviderInvoice
                         ref_factura = producto.modelo_celular if producto.modelo_celular else producto.nombre

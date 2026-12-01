@@ -6,6 +6,14 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from models import db, Provider, ProviderInvoice, ProviderPayment
 from decorators import admin_required
+from services.provider_service import (
+    sincronizar_proveedores_desde_productos,
+    obtener_resumen_equipos_por_proveedor,
+    obtener_equipos_de_proveedor,
+    normalizar_nombre_proveedor,
+    buscar_proveedor_por_nombre,
+    limpiar_nombre_proveedor,
+)
 
 providers_bp = Blueprint('providers_bp', __name__)
 
@@ -18,19 +26,33 @@ def allowed_file(filename):
 @login_required
 @admin_required
 def list_providers():
+    sincronizar_proveedores_desde_productos()
     proveedores = Provider.query.order_by(Provider.nombre.asc()).all()
-    return render_template('providers/list.html', proveedores=proveedores)
+    resumen_por_nombre = obtener_resumen_equipos_por_proveedor()
+    resumen_equipos = {
+        prov.id: resumen_por_nombre.get(
+            normalizar_nombre_proveedor(prov.nombre),
+            {'total': 0, 'en_stock': 0, 'en_maneo': 0, 'vendidos': 0}
+        )
+        for prov in proveedores
+    }
+    return render_template('providers/list.html', proveedores=proveedores, resumen_equipos=resumen_equipos)
 
 @providers_bp.route('/crear', methods=['POST'])
 @login_required
 @admin_required
 def create_provider():
-    nombre = request.form.get('nombre', '').strip()
+    nombre = limpiar_nombre_proveedor(request.form.get('nombre', ''))
     empresa = request.form.get('empresa', '').strip()
     telefono = request.form.get('telefono', '').strip()
 
     if not nombre:
         flash('El nombre del proveedor es obligatorio.', 'danger')
+        return redirect(url_for('providers_bp.list_providers'))
+
+    existente = buscar_proveedor_por_nombre(nombre)
+    if existente:
+        flash(f'El proveedor "{existente.nombre}" ya se encuentra registrado.', 'warning')
         return redirect(url_for('providers_bp.list_providers'))
 
     nuevo_proveedor = Provider(
@@ -47,14 +69,14 @@ def create_provider():
 @providers_bp.route('/api/crear_rapido', methods=['POST'])
 @login_required
 def create_provider_api():
-    nombre = request.form.get('nombre', '').strip()
+    nombre = limpiar_nombre_proveedor(request.form.get('nombre', ''))
     empresa = request.form.get('empresa', '').strip()
     telefono = request.form.get('telefono', '').strip()
 
     if not nombre:
         return jsonify({'success': False, 'message': 'El nombre del proveedor es obligatorio.'}), 400
 
-    existente = Provider.query.filter(Provider.nombre.ilike(nombre)).first()
+    existente = buscar_proveedor_por_nombre(nombre)
     if existente:
         return jsonify({
             'success': True,
@@ -87,67 +109,28 @@ def detail(id):
     facturas = ProviderInvoice.query.filter_by(provider_id=id).order_by(ProviderInvoice.fecha_factura.desc()).all()
     pagos = ProviderPayment.query.filter_by(provider_id=id).order_by(ProviderPayment.fecha_pago.desc()).all()
     
-    from models import Product, SaleDetail
-    from sqlalchemy.orm import selectinload, joinedload
-    from sqlalchemy import or_
-    
     try:
-        # Filtrar productos del proveedor excluyendo copias residuales con -EXT o estado 'Enviado'
-        celulares_raw = Product.query.options(
-            selectinload(Product.detalles_venta).joinedload(SaleDetail.venta)
-        ).filter(
-            Product.tipo_inventario.in_(['celulares', 'externos']),
-            Product.proveedor.ilike(proveedor.nombre.strip()),
-            or_(Product.imei == None, ~Product.imei.like('%-EXT')),
-            or_(Product.estado_celular == None, Product.estado_celular != 'Enviado')
-        ).order_by(Product.fecha_creacion.desc()).all()
-
-        # Mapear ventas asociadas a cada celular (por detalles de venta, ProviderInvoice o por IMEI base)
-        celulares = []
-        for c in celulares_raw:
-            sale_id = None
-            if c.detalles_venta and len(c.detalles_venta) > 0:
-                sale_id = c.detalles_venta[0].sale_id
-            
-            clean_imei = (c.imei or '').replace('-EXT', '').strip()
-            # 1. Si no lo tiene directamente, buscar en facturas del proveedor generadas con ese IMEI
-            if not sale_id and clean_imei and len(clean_imei) >= 6:
-                try:
-                    inv = ProviderInvoice.query.filter(
-                        ProviderInvoice.provider_id == id,
-                        (ProviderInvoice.numero_factura.ilike(f"%{clean_imei}%") | ProviderInvoice.descripcion.ilike(f"%{clean_imei}%"))
-                    ).first()
-                    if inv and inv.sale_id_detected:
-                        sale_id = inv.sale_id_detected
-                except Exception:
-                    pass
-
-            # 2. Si aún no, buscar si el IMEI estuvo en otro producto vendido (ej. producto externo anterior)
-            if not sale_id and clean_imei and len(clean_imei) >= 6:
-                try:
-                    other_prod = Product.query.options(
-                        selectinload(Product.detalles_venta)
-                    ).filter(
-                        (Product.imei == clean_imei) | (Product.imei == f"{clean_imei}-EXT") | (Product.imei2 == clean_imei),
-                        Product.id != c.id
-                    ).first()
-                    if other_prod and other_prod.detalles_venta and len(other_prod.detalles_venta) > 0:
-                        sale_id = other_prod.detalles_venta[0].sale_id
-                except Exception:
-                    pass
-            
-            c.sale_id_display = sale_id
-            celulares.append(c)
-
+        celulares = obtener_equipos_de_proveedor(id, proveedor.nombre)
     except Exception as err:
         current_app.logger.error(f"Error cargando celulares del proveedor: {err}", exc_info=True)
         celulares = []
+
+    en_stock_count = sum(1 for c in celulares if getattr(c, 'estado_equipo', '') == 'stock')
+    en_maneo_count = sum(1 for c in celulares if getattr(c, 'estado_equipo', '') == 'maneo')
+    vendidos_count = sum(1 for c in celulares if getattr(c, 'estado_equipo', '') == 'vendido')
+    costo_stock = sum(float(c.precio_costo or 0) for c in celulares if getattr(c, 'estado_equipo', '') in ('stock', 'maneo'))
+    costo_vendidos = sum(float(c.precio_costo or 0) for c in celulares if getattr(c, 'estado_equipo', '') == 'vendido')
 
     return render_template('providers/detail.html', 
                            proveedor=proveedor, 
                            facturas=facturas, 
                            pagos=pagos,
-                           celulares=celulares)
+                           celulares=celulares,
+                           en_stock_count=en_stock_count,
+                           en_maneo_count=en_maneo_count,
+                           vendidos_count=vendidos_count,
+                           costo_stock=costo_stock,
+                           costo_vendidos=costo_vendidos)
 
 @providers_bp.route('/<int:id>/invoice', methods=['POST'])
 @login_required
@@ -276,7 +259,9 @@ def delete_provider(id):
 @admin_required
 def edit_provider(id):
     proveedor = Provider.query.get_or_404(id)
-    nombre = request.form.get('nombre', '').strip()
+    nombre_anterior = proveedor.nombre
+    clave_anterior = normalizar_nombre_proveedor(nombre_anterior)
+    nombre = limpiar_nombre_proveedor(request.form.get('nombre', ''))
     empresa = request.form.get('empresa', '').strip()
     telefono = request.form.get('telefono', '').strip()
 
@@ -287,6 +272,12 @@ def edit_provider(id):
     proveedor.nombre = nombre
     proveedor.empresa = empresa
     proveedor.telefono = telefono
+
+    if clave_anterior and nombre_anterior != nombre:
+        from models import Product
+        for prod in Product.query.filter(Product.proveedor.isnot(None), Product.proveedor != '').all():
+            if normalizar_nombre_proveedor(prod.proveedor) == clave_anterior:
+                prod.proveedor = nombre
 
     try:
         db.session.commit()

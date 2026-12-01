@@ -1,9 +1,21 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <h2 class="fw-bold text-brand-black m-0">Inventario Tecnología</h2>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('celulares_bp.verificacion_inventario') }}"
+           class="btn {{ 'btn-warning text-dark' if auditoria_activa else 'btn-outline-success' }} rounded-pill px-4 fw-bold shadow-sm">
+            <i class="fa-solid fa-clipboard-check me-1"></i>
+            {% if auditoria_activa %}
+                Continuar Verificación ({{ auditoria_activa.total_verificados }}/{{ auditoria_activa.total_items }})
+            {% else %}
+                Verificar Inventario
+            {% endif %}
+        </a>
+        <button type="button" class="btn btn-outline-primary rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalFotoReferencia">
+            <i class="fa-solid fa-camera me-1"></i> Foto por Referencia
+        </button>
         <button type="button" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalImportarExcel">
             <i class="fa-solid fa-file-excel me-1"></i> Importar Excel
         </button>
@@ -139,15 +151,21 @@
         <input type="hidden" name="estado" id="estadoInput" value="{{ estado }}">
     </form>
     
-    <div class="btn-group shadow-sm">
-        <a href="{{ url_for('celulares_bp.inventario', estado='activos', q=q, referencias=referencias_seleccionadas) }}" class="btn btn-outline-dark {% if estado == 'activos' %}active fw-bold{% endif %}">
+    <div class="d-inline-flex align-items-center gap-1 p-1 rounded-pill bg-white border shadow-sm">
+        <a href="{{ url_for('celulares_bp.inventario', estado='activos', q=q, referencias=referencias_seleccionadas) }}"
+           class="btn btn-sm rounded-pill px-3 fw-bold border-0"
+           style="{% if estado == 'activos' %}background: linear-gradient(135deg, #10B981, #059669); color: #FFFFFF; box-shadow: 0 3px 10px rgba(16, 185, 129, 0.3);{% else %}background: #ECFDF5; color: #047857;{% endif %}">
             <i class="fa-solid fa-boxes-stacked me-1"></i> Activos
         </a>
-        <a href="{{ url_for('celulares_bp.inventario', estado='maneo', q=q, referencias=referencias_seleccionadas) }}" class="btn btn-outline-warning text-dark {% if estado == 'maneo' %}active fw-bold bg-warning text-dark border-warning{% endif %}">
+        <a href="{{ url_for('celulares_bp.inventario', estado='maneo', q=q, referencias=referencias_seleccionadas) }}"
+           class="btn btn-sm rounded-pill px-3 fw-bold border-0"
+           style="{% if estado == 'maneo' %}background: linear-gradient(135deg, #F59E0B, #D97706); color: #FFFFFF; box-shadow: 0 3px 10px rgba(245, 158, 11, 0.35);{% else %}background: #FFFBEB; color: #B45309;{% endif %}">
             <i class="fa-solid fa-handshake me-1"></i> En Maneo ({{ celulares_en_maneo }})
         </a>
-        <a href="{{ url_for('celulares_bp.inventario', estado='vendidos', q=q, referencias=referencias_seleccionadas) }}" class="btn btn-outline-dark {% if estado == 'vendidos' %}active fw-bold{% endif %}">
-            <i class="fa-solid fa-check me-1"></i> Vendidos
+        <a href="{{ url_for('celulares_bp.inventario', estado='vendidos', q=q, referencias=referencias_seleccionadas) }}"
+           class="btn btn-sm rounded-pill px-3 fw-bold border-0"
+           style="{% if estado == 'vendidos' %}background: linear-gradient(135deg, #2563EB, #1D4ED8); color: #FFFFFF; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.3);{% else %}background: #EFF6FF; color: #1D4ED8;{% endif %}">
+            <i class="fa-solid fa-circle-check me-1"></i> Vendidos
         </a>
     </div>
 </div>
@@ -189,7 +207,17 @@
                     <td>{{ c.color or '-' }}</td>
                     <td class="text-muted font-monospace">{{ c.imei or '-' }}</td>
                     <td class="text-muted font-monospace">{{ c.imei2 or '-' }}</td>
-                    <td class="text-truncate" style="max-width: 120px;" title="{{ c.proveedor or '-' }}">{{ c.proveedor or '-' }}</td>
+                    <td>
+                        {% if c.proveedor %}
+                            <span class="badge rounded-pill px-2 py-1 fw-bold text-truncate d-inline-block"
+                                  style="max-width: 140px; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-size: 0.76rem; vertical-align: middle;"
+                                  title="{{ c.proveedor }}">
+                                <i class="fa-solid fa-truck-field me-1" style="font-size: 0.68rem;"></i>{{ c.proveedor }}
+                            </span>
+                        {% else %}
+                            <span class="text-muted">-</span>
+                        {% endif %}
+                    </td>
                     <td class="text-truncate" style="max-width: 100px;" title="{{ c.inventario or '-' }}">{{ c.inventario or '-' }}</td>
                     <td>
                         {% if estado == 'vendidos' and c.detalles_venta %}
@@ -350,5 +378,148 @@
             }
         });
     }
+
+    async function cargarRefsParaFoto(marca) {
+        const sel = document.getElementById('fotoRefModelo');
+        const preview = document.getElementById('fotoRefPreviewBox');
+        if (preview) preview.style.display = 'none';
+        if (!sel) return;
+        if (!marca) {
+            sel.innerHTML = '<option value="">-- Primero elige Marca --</option>';
+            return;
+        }
+        sel.innerHTML = '<option value="">Cargando referencias...</option>';
+        try {
+            const resp = await fetch(`/celulares/api/referencias?marca=${encodeURIComponent(marca)}`);
+            const data = await resp.json();
+            sel.innerHTML = '<option value="">-- Seleccionar Referencia --</option>';
+            const vistas = new Set();
+            (data.referencias || []).forEach(r => {
+                if (!vistas.has(r.nombre)) {
+                    vistas.add(r.nombre);
+                    sel.add(new Option(r.nombre, r.nombre));
+                }
+            });
+        } catch (e) {
+            sel.innerHTML = '<option value="">Error cargando referencias</option>';
+        }
+    }
+
+    async function consultarFotoActualRef() {
+        const marca = document.getElementById('fotoRefMarca')?.value || '';
+        const modelo = document.getElementById('fotoRefModelo')?.value || '';
+        const box = document.getElementById('fotoRefPreviewBox');
+        const img = document.getElementById('fotoRefPreviewImg');
+        if (!marca || !modelo || !box || !img) {
+            if (box) box.style.display = 'none';
+            return;
+        }
+        try {
+            const resp = await fetch(`/celulares/api/referencias/foto_actual?marca=${encodeURIComponent(marca)}&modelo=${encodeURIComponent(modelo)}`);
+            const data = await resp.json();
+            if (data.imagen_url) {
+                img.src = data.imagen_url;
+                box.style.display = 'block';
+            } else {
+                box.style.display = 'none';
+            }
+        } catch (e) {
+            box.style.display = 'none';
+        }
+    }
+
+    async function guardarFotoPorReferencia(e) {
+        e.preventDefault();
+        const form = e.target;
+        const btn = document.getElementById('btnGuardarFotoRef');
+        const msg = document.getElementById('fotoRefStatusMsg');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Guardando...';
+        try {
+            const formData = new FormData(form);
+            const resp = await fetch('/celulares/api/referencias/foto', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await resp.json();
+            if (data.success) {
+                msg.className = 'alert alert-success py-2 small mt-2 mb-0';
+                msg.textContent = data.message;
+                msg.style.display = 'block';
+                if (data.imagen_url) {
+                    document.getElementById('fotoRefPreviewImg').src = data.imagen_url;
+                    document.getElementById('fotoRefPreviewBox').style.display = 'block';
+                }
+                form.querySelector('input[type="file"]').value = '';
+            } else {
+                msg.className = 'alert alert-danger py-2 small mt-2 mb-0';
+                msg.textContent = data.message || 'Error al guardar la foto.';
+                msg.style.display = 'block';
+            }
+        } catch (err) {
+            msg.className = 'alert alert-danger py-2 small mt-2 mb-0';
+            msg.textContent = 'Error de conexión al subir la foto.';
+            msg.style.display = 'block';
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-save me-1"></i> Guardar Foto para esta Referencia';
+        }
+    }
 </script>
+
+<!-- Modal Foto por Referencia -->
+<div class="modal fade" id="modalFotoReferencia" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-primary text-white border-0">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-camera me-2"></i> Foto por Referencia</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form onsubmit="guardarFotoPorReferencia(event)" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body p-4">
+                    <p class="text-muted small mb-3">
+                        Toma o sube una sola foto para una referencia y se aplicará automáticamente a todos sus equipos actuales y futuros (también en Caja POS).
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-uppercase text-muted">Marca *</label>
+                        <select name="marca" id="fotoRefMarca" class="form-select fw-semibold" required onchange="cargarRefsParaFoto(this.value)">
+                            <option value="">-- Seleccionar Marca --</option>
+                            {% for m in marcas_disponibles|default([]) %}
+                            <option value="{{ m }}">{{ m }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-uppercase text-muted">Referencia / Modelo *</label>
+                        <select name="modelo_celular" id="fotoRefModelo" class="form-select fw-semibold" required onchange="consultarFotoActualRef()">
+                            <option value="">-- Primero elige Marca --</option>
+                        </select>
+                    </div>
+                    <div id="fotoRefPreviewBox" class="text-center mb-3 p-2 bg-light rounded-3 border" style="display: none;">
+                        <div class="small text-muted fw-bold mb-1">Foto actual de esta referencia:</div>
+                        <img id="fotoRefPreviewImg" src="" alt="Preview" style="max-height: 120px; object-fit: contain;">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-uppercase text-muted">Tomar o Subir Foto *</label>
+                        <input type="file" name="imagen" class="form-control" accept="image/*" capture="environment" required>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="aplicar_existentes" value="1" id="checkAplicarExistentes" checked>
+                        <label class="form-check-label small fw-semibold" for="checkAplicarExistentes">
+                            Aplicar también a todos los equipos ya registrados de esta referencia
+                        </label>
+                    </div>
+                    <div id="fotoRefStatusMsg" style="display: none;"></div>
+                </div>
+                <div class="modal-footer border-0 bg-light">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold" id="btnGuardarFotoRef">
+                        <i class="fa-solid fa-save me-1"></i> Guardar Foto para esta Referencia
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 {% endblock %}

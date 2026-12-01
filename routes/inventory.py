@@ -13,20 +13,26 @@ inventory_bp = Blueprint('inventory_bp', __name__)
 @login_required
 @admin_or_bodega_required
 def index():
+    from sqlalchemy.orm import selectinload
     tipo = 'bodega' if current_user.rol == 'bodega' else 'tienda'
+    filtro = request.args.get('filtro', '').strip()
     page = request.args.get('page', 1, type=int)
     per_page = 20
 
-    # Paginación del listado principal
-    paginacion = Product.query.filter_by(tipo_inventario=tipo).order_by(Product.nombre).paginate(
-        page=page, per_page=per_page, error_out=False
-    )
-    productos = paginacion.items
-
     # --- KPIs de Inventario ---
-    # Se calcula sobre TODO el inventario (no solo la página actual)
-    todos = Product.query.filter_by(tipo_inventario=tipo).all()
+    # Se calcula sobre TODO el inventario de accesorios (no solo la página actual)
+    todos = Product.query.options(selectinload(Product.variantes)).filter_by(tipo_inventario=tipo).order_by(Product.nombre).all()
     total_productos = len(todos)
+
+    if filtro == 'bajo_stock':
+        filtrados = [p for p in todos if p.total_stock <= 10]
+        paginacion = None
+        productos = filtrados
+    else:
+        paginacion = Product.query.filter_by(tipo_inventario=tipo).order_by(Product.nombre).paginate(
+            page=page, per_page=per_page, error_out=False
+        )
+        productos = paginacion.items
 
     valor_costo = 0.0
     valor_sugerido = 0.0
@@ -52,6 +58,7 @@ def index():
         'inventory/index.html',
         productos=productos,
         paginacion=paginacion,
+        filtro=filtro,
         total_productos=total_productos,
         valor_costo=valor_costo,
         valor_sugerido=valor_sugerido,
@@ -742,3 +749,28 @@ def api_search():
         })
     
     return jsonify(results)
+
+
+@inventory_bp.route('/api/foto/<int:id>', methods=['POST'])
+@login_required
+@admin_or_bodega_required
+def subir_foto_accesorio(id):
+    producto = Product.query.get_or_404(id)
+    file = request.files.get('imagen')
+    if not file or not file.filename:
+        return jsonify({'success': False, 'message': 'Selecciona o toma una foto.'}), 400
+
+    from datetime import datetime
+    filename = secure_filename(file.filename)
+    filename = f"acc_{datetime.now().strftime('%Y%m%d%H%M%S')}_{filename}"
+    upload_folder = current_app.config['UPLOAD_FOLDER']
+    os.makedirs(upload_folder, exist_ok=True)
+    file.save(os.path.join(upload_folder, filename))
+
+    producto.imagen = filename
+    db.session.commit()
+    return jsonify({
+        'success': True,
+        'imagen': filename,
+        'message': f'Foto actualizada para {producto.nombre}.'
+    })

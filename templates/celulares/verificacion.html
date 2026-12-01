@@ -1,0 +1,569 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .audit-row-verified {
+        background-color: #ECFDF5 !important;
+    }
+    .audit-row-verified:hover {
+        background-color: #D1FAE5 !important;
+    }
+    .audit-row-flash {
+        animation: auditFlash 1.2s ease;
+    }
+    @keyframes auditFlash {
+        0% { background-color: #6EE7B7 !important; }
+        100% { background-color: #ECFDF5 !important; }
+    }
+    .audit-scanner-box {
+        background: #FFFFFF;
+        border: 2px solid #10B981;
+        border-radius: 16px;
+        box-shadow: 0 8px 24px rgba(16, 185, 129, 0.12);
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-bold mb-1" style="font-size: 0.72rem;">
+            PLAN DE AUDITORÍA DE INVENTARIO
+        </span>
+        <h2 class="fw-bold text-brand-black m-0">
+            <i class="fa-solid fa-clipboard-check text-success me-2"></i> Verificación de Inventario (IMEI)
+        </h2>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('celulares_bp.inventario') }}" class="btn btn-light border rounded-pill px-4 fw-semibold shadow-sm">
+            <i class="fa-solid fa-arrow-left me-1"></i> Volver a Tecnología
+        </a>
+        {% if not auditoria or auditoria.estado == 'FINALIZADA' %}
+        <button type="button" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalIniciarAuditoria">
+            <i class="fa-solid fa-play me-1"></i> Nueva Verificación
+        </button>
+        {% elif auditoria and auditoria.estado == 'EN_CURSO' %}
+        <form method="POST" action="{{ url_for('celulares_bp.cancelar_verificacion', audit_id=auditoria.id) }}" class="d-inline"
+              onsubmit="return confirm('¿Cancelar esta verificación en curso? Se descartará el progreso actual.');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline-danger rounded-pill px-4 fw-bold shadow-sm">
+                <i class="fa-solid fa-xmark me-1"></i> Cancelar Verificación
+            </button>
+        </form>
+        <button type="button" class="btn btn-dark rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalFinalizarAuditoria">
+            <i class="fa-solid fa-flag-checkered me-1"></i> Finalizar y Guardar Constancia
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+{% if auditoria %}
+    {% set total = auditoria.total_items %}
+    {% set verif = auditoria.total_verificados %}
+    {% set falt = auditoria.total_faltantes %}
+    {% set pct = ((verif / total) * 100)|round(0)|int if total > 0 else 0 %}
+
+    <!-- Cabecera de Jornada & Progreso -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-3 col-6">
+            <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100">
+                <div class="small fw-bold text-muted text-uppercase">Jornada #{{ auditoria.id }}</div>
+                <div class="mt-2">
+                    {% if auditoria.estado == 'EN_CURSO' %}
+                        <span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold"><i class="fa-solid fa-spinner fa-spin me-1"></i> EN CURSO</span>
+                    {% else %}
+                        <span class="badge bg-success rounded-pill px-3 py-2 fw-bold"><i class="fa-solid fa-lock me-1"></i> FINALIZADA</span>
+                    {% endif %}
+                </div>
+                <div class="small text-muted mt-2">
+                    Inicio: {{ auditoria.fecha_inicio.strftime('%d/%m/%Y %H:%M') if auditoria.fecha_inicio else '-' }}
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100" style="background: #F0FDF4;">
+                <div class="fs-1 fw-bolder text-success font-mono" id="kpiVerificados">{{ verif }}</div>
+                <div class="small fw-bold text-success text-uppercase">Equipos Verificados</div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100" style="background: #FEF2F2;">
+                <div class="fs-1 fw-bolder text-danger font-mono" id="kpiFaltantes">{{ falt }}</div>
+                <div class="small fw-bold text-danger text-uppercase">Faltantes por Revisar</div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100">
+                <div class="fs-2 fw-bolder text-dark font-mono" id="kpiPorcentaje">{{ pct }}%</div>
+                <div class="progress mt-2" style="height: 10px; border-radius: 999px;">
+                    <div id="auditProgressBar" class="progress-bar bg-success" role="progressbar" style="width: {{ pct }}%;"></div>
+                </div>
+                <div class="small text-muted mt-2"><span id="kpiTotal">{{ total }}</span> equipos en lista</div>
+            </div>
+        </div>
+    </div>
+
+    {% if auditoria.estado == 'EN_CURSO' %}
+    <!-- Escáner / Validador IMEI en Tiempo Real -->
+    <div class="audit-scanner-box p-3 mb-4">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <div class="text-success fs-3 ps-2">
+                <i class="fa-solid fa-barcode"></i>
+            </div>
+            <div class="flex-grow-1">
+                <input type="text" id="scanImeiInput" class="form-control form-control-lg border-0 shadow-none fw-bold p-0"
+                       placeholder="Escanear o escribir IMEI 1 o IMEI 2 para validar [ENTER]..."
+                       autocomplete="off" autofocus>
+            </div>
+            <button type="button" class="btn btn-success rounded-pill px-4 fw-bold" id="btnValidarImei" onclick="validarImeiManual()">
+                <i class="fa-solid fa-check-double me-1"></i> Validar IMEI
+            </button>
+        </div>
+        <div id="scanFeedbackBanner" class="mt-2 pt-2 border-top small fw-semibold" style="display: none;"></div>
+    </div>
+    {% endif %}
+
+    <!-- Barra de Filtros -->
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div class="btn-group shadow-sm" id="auditEstadoBtns">
+            <button type="button" class="btn btn-dark fw-bold" onclick="filtrarAuditEstado('todos', this)">
+                Todos (<span id="cntTodos">{{ total }}</span>)
+            </button>
+            <button type="button" class="btn btn-outline-danger fw-bold" onclick="filtrarAuditEstado('pendiente', this)">
+                <i class="fa-regular fa-clock me-1"></i> Faltantes (<span id="cntFaltantes">{{ falt }}</span>)
+            </button>
+            <button type="button" class="btn btn-outline-success fw-bold" onclick="filtrarAuditEstado('verificado', this)">
+                <i class="fa-solid fa-check me-1"></i> Verificados (<span id="cntVerificados">{{ verif }}</span>)
+            </button>
+        </div>
+
+        <div class="d-flex gap-2 flex-wrap">
+            <select id="auditProveedorFilter" class="form-select form-select-sm shadow-sm" style="width: auto; min-width: 180px;" onchange="aplicarFiltrosAudit()">
+                <option value="">Todos los proveedores</option>
+                {% for prov in proveedores_en_auditoria %}
+                <option value="{{ prov|lower }}">{{ prov }}</option>
+                {% endfor %}
+            </select>
+            <input type="text" id="auditTextSearch" class="form-control form-control-sm shadow-sm" style="width: 240px;"
+                   placeholder="Buscar marca, modelo o IMEI..." oninput="aplicarFiltrosAudit()">
+        </div>
+    </div>
+
+    <!-- Tabla de Equipos a Verificar -->
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 text-center" style="font-size: 0.86rem;">
+                <thead class="bg-dark text-white text-nowrap">
+                    <tr>
+                        <th class="ps-3 text-start">ESTADO</th>
+                        <th class="text-start">EQUIPO / MODELO</th>
+                        <th>CAP. / COLOR</th>
+                        <th>IMEI 1</th>
+                        <th>IMEI 2</th>
+                        <th>PROVEEDOR</th>
+                        <th>CONSTANCIA</th>
+                        <th>NOTA / OBSERVACIÓN</th>
+                        <th class="pe-3 text-center">ACCIÓN</th>
+                    </tr>
+                </thead>
+                <tbody id="auditTableBody">
+                    {% for it in items %}
+                    {% set c = it.producto %}
+                    {% if c %}
+                    <tr id="audit-row-{{ it.product_id }}"
+                        class="audit-item-row {% if it.verificado %}audit-row-verified{% endif %}"
+                        data-estado="{{ 'verificado' if it.verificado else 'pendiente' }}"
+                        data-proveedor="{{ (c.proveedor or '')|lower }}"
+                        data-search="{{ (c.marca or '')|lower }} {{ (c.modelo_celular or '')|lower }} {{ (c.imei or '')|lower }} {{ (c.imei2 or '')|lower }} {{ (c.proveedor or '')|lower }}">
+                        <td class="ps-3 text-start">
+                            {% if it.verificado %}
+                                <span class="badge bg-success rounded-pill px-3 py-1 fw-bold status-badge">
+                                    <i class="fa-solid fa-circle-check me-1"></i> Verificado
+                                </span>
+                            {% elif auditoria.estado == 'FINALIZADA' %}
+                                <span class="badge bg-danger rounded-pill px-3 py-1 fw-bold status-badge">
+                                    <i class="fa-solid fa-triangle-exclamation me-1"></i> Faltante
+                                </span>
+                            {% else %}
+                                <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill px-3 py-1 fw-bold status-badge">
+                                    <i class="fa-regular fa-clock me-1"></i> Pendiente
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td class="text-start">
+                            <div class="fw-bold text-dark">{{ c.marca or '' }} {{ c.modelo_celular or c.nombre }}</div>
+                            <div class="small text-muted">{{ c.inventario or '' }}</div>
+                        </td>
+                        <td>{{ c.memoria or '-' }} · {{ c.color or '-' }}</td>
+                        <td class="font-monospace fw-semibold text-dark">{{ c.imei or '-' }}</td>
+                        <td class="font-monospace text-muted">{{ c.imei2 or '-' }}</td>
+                        <td>
+                            {% if c.proveedor %}
+                                <span class="badge rounded-pill px-2 py-1 fw-bold" style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE;">
+                                    {{ c.proveedor }}
+                                </span>
+                            {% else %}
+                                <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="small constancia-cell">
+                            {% if it.verificado %}
+                                <div class="fw-semibold text-success">{{ it.fecha_verificacion.strftime('%d/%m %H:%M') if it.fecha_verificacion else 'Verificado' }}</div>
+                                <div class="text-muted" style="font-size: 0.72rem;">{{ it.verificado_por.nombre if it.verificado_por else '' }}</div>
+                            {% else %}
+                                <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td style="min-width: 170px;">
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control form-control-sm" id="nota-item-{{ it.id }}"
+                                       value="{{ it.observacion or '' }}" placeholder="Nota..."
+                                       {% if auditoria.estado != 'EN_CURSO' %}readonly{% endif %}>
+                                {% if auditoria.estado == 'EN_CURSO' %}
+                                <button type="button" class="btn btn-outline-secondary" onclick="guardarNotaItem({{ it.id }}, this)" title="Guardar nota">
+                                    <i class="fa-solid fa-save"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="pe-3 text-nowrap">
+                            {% if auditoria.estado == 'EN_CURSO' %}
+                            <button type="button"
+                                    class="btn btn-sm rounded-pill px-3 fw-bold me-1 toggle-verify-btn {{ 'btn-outline-secondary' if it.verificado else 'btn-success' }}"
+                                    onclick="toggleVerificarManual({{ it.product_id }})">
+                                {% if it.verificado %}
+                                    <i class="fa-solid fa-rotate-left me-1"></i> Desmarcar
+                                {% else %}
+                                    <i class="fa-solid fa-check me-1"></i> Verificar
+                                {% endif %}
+                            </button>
+                            {% endif %}
+                            {% if c.imei %}
+                            <a href="{{ url_for('celulares_bp.trazabilidad', imei=c.imei) }}" target="_blank"
+                               class="btn btn-sm btn-outline-primary rounded-pill px-2 fw-semibold" title="Rastrear historial del equipo">
+                                <i class="fa-solid fa-route"></i> Rastrear
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endif %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center mb-4">
+        <i class="fa-solid fa-clipboard-check fa-3x text-success mb-3 opacity-75"></i>
+        <h4 class="fw-bold text-dark">No hay una verificación de inventario en curso</h4>
+        <p class="text-muted mx-auto" style="max-width: 520px;">
+            Inicia un plan de verificación para validar equipo por equipo (escaneando o escribiendo cada IMEI), marcar en verde los revisados y detectar al instante qué equipos faltan o dónde fueron movidos.
+        </p>
+        <div>
+            <button type="button" class="btn btn-success btn-lg rounded-pill px-5 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalIniciarAuditoria">
+                <i class="fa-solid fa-play me-2"></i> Iniciar Verificación Ahora
+            </button>
+        </div>
+    </div>
+{% endif %}
+
+<!-- Historial de Jornadas de Verificación -->
+{% if auditorias_recientes %}
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+        <h6 class="fw-bold m-0 text-dark"><i class="fa-solid fa-clock-rotate-left text-primary me-2"></i> Historial y Constancias de Verificación</h6>
+        <span class="badge bg-light text-dark border">{{ auditorias_recientes|length }} recientes</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 text-center" style="font-size: 0.85rem;">
+            <thead class="table-light">
+                <tr>
+                    <th class="ps-4 text-start">JORNADA</th>
+                    <th>RESPONSABLE</th>
+                    <th>FECHA INICIO</th>
+                    <th>FECHA CIERRE</th>
+                    <th>VERIFICADOS</th>
+                    <th>FALTANTES</th>
+                    <th>ESTADO</th>
+                    <th class="pe-4 text-end">VER</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for aud in auditorias_recientes %}
+                <tr>
+                    <td class="ps-4 text-start fw-bold">#{{ aud.id }} {% if aud.notas %}<span class="text-muted fw-normal">· {{ aud.notas }}</span>{% endif %}</td>
+                    <td>{{ aud.usuario.nombre if aud.usuario else '-' }}</td>
+                    <td>{{ aud.fecha_inicio.strftime('%d/%m/%Y %H:%M') if aud.fecha_inicio else '-' }}</td>
+                    <td>{{ aud.fecha_fin.strftime('%d/%m/%Y %H:%M') if aud.fecha_fin else '-' }}</td>
+                    <td class="fw-bold text-success">{{ aud.total_verificados }} / {{ aud.total_items }}</td>
+                    <td class="fw-bold {{ 'text-danger' if aud.total_faltantes > 0 else 'text-muted' }}">{{ aud.total_faltantes }}</td>
+                    <td>
+                        {% if aud.estado == 'EN_CURSO' %}
+                            <span class="badge bg-warning text-dark rounded-pill">En Curso</span>
+                        {% else %}
+                            <span class="badge bg-success rounded-pill">Finalizada</span>
+                        {% endif %}
+                    </td>
+                    <td class="pe-4 text-end">
+                        <a href="{{ url_for('celulares_bp.verificacion_inventario', audit_id=aud.id) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold">
+                            Abrir
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Modal Iniciar Verificación -->
+<div class="modal fade" id="modalIniciarAuditoria" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-success text-white border-0">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-clipboard-check me-2"></i> Iniciar Verificación de Inventario</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{{ url_for('celulares_bp.iniciar_verificacion') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body p-4">
+                    <p class="text-muted small">Se cargarán todos los equipos de <strong>Inventario Tecnología</strong> actualmente en stock para ir validándolos IMEI por IMEI.</p>
+                    <div class="mb-2">
+                        <label class="form-label fw-bold small text-uppercase text-muted">Nombre o Nota de la Jornada (Opcional)</label>
+                        <input type="text" name="notas" class="form-control" placeholder="Ej: Conteo semanal vitrina principal">
+                    </div>
+                </div>
+                <div class="modal-footer border-0 bg-light">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">Iniciar Conteo</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% if auditoria and auditoria.estado == 'EN_CURSO' %}
+<!-- Modal Finalizar Verificación -->
+<div class="modal fade" id="modalFinalizarAuditoria" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-dark text-white border-0">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-flag-checkered me-2"></i> Finalizar Verificación #{{ auditoria.id }}</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{{ url_for('celulares_bp.finalizar_verificacion', audit_id=auditoria.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body p-4">
+                    <p class="mb-3">Al cerrar la verificación quedará guardada la constancia histórica con los equipos verificados y los faltantes.</p>
+                    <div class="mb-2">
+                        <label class="form-label fw-bold small text-uppercase text-muted">Observaciones de Cierre (Opcional)</label>
+                        <textarea name="notas" class="form-control" rows="2" placeholder="Ej: Equipos revisados completos / 1 pendiente en reparación">{{ auditoria.notas or '' }}</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 bg-light">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Seguir Revisando</button>
+                    <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Confirmar Cierre</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+    const AUDIT_ID = {{ auditoria.id if auditoria else 'null' }};
+    const CSRF_TOKEN = "{{ csrf_token() }}";
+    let estadoFiltroActual = 'todos';
+
+    function mostrarFeedbackScan(tipo, mensaje, traceUrl = null) {
+        const banner = document.getElementById('scanFeedbackBanner');
+        if (!banner) return;
+        banner.style.display = 'block';
+        let colorCls = 'text-success';
+        if (tipo === 'already_verified') colorCls = 'text-primary';
+        else if (tipo === 'not_in_audit') colorCls = 'text-warning-emphasis';
+        else if (tipo === 'not_found' || tipo === 'error') colorCls = 'text-danger';
+
+        let linkHtml = traceUrl
+            ? ` <a href="${traceUrl}" target="_blank" class="btn btn-xs btn-outline-dark rounded-pill ms-2 px-2 py-0 fw-bold">Rastrear IMEI</a>`
+            : '';
+        banner.className = `mt-2 pt-2 border-top small fw-semibold ${colorCls}`;
+        banner.innerHTML = `${mensaje}${linkHtml}`;
+    }
+
+    function actualizarContadoresUI(stats) {
+        if (!stats) return;
+        const pct = stats.total > 0 ? Math.round((stats.verificados / stats.total) * 100) : 0;
+        const elV = document.getElementById('kpiVerificados');
+        const elF = document.getElementById('kpiFaltantes');
+        const elT = document.getElementById('kpiTotal');
+        const elP = document.getElementById('kpiPorcentaje');
+        const bar = document.getElementById('auditProgressBar');
+        if (elV) elV.textContent = stats.verificados;
+        if (elF) elF.textContent = stats.faltantes;
+        if (elT) elT.textContent = stats.total;
+        if (elP) elP.textContent = `${pct}%`;
+        if (bar) bar.style.width = `${pct}%`;
+
+        const cT = document.getElementById('cntTodos');
+        const cF = document.getElementById('cntFaltantes');
+        const cV = document.getElementById('cntVerificados');
+        if (cT) cT.textContent = stats.total;
+        if (cF) cF.textContent = stats.faltantes;
+        if (cV) cV.textContent = stats.verificados;
+    }
+
+    function actualizarFilaUI(item) {
+        const row = document.getElementById(`audit-row-${item.product_id}`);
+        if (!row) return;
+        row.dataset.estado = item.verificado ? 'verificado' : 'pendiente';
+        const badge = row.querySelector('.status-badge');
+        const constancia = row.querySelector('.constancia-cell');
+        const toggleBtn = row.querySelector('.toggle-verify-btn');
+
+        if (item.verificado) {
+            row.classList.add('audit-row-verified', 'audit-row-flash');
+            setTimeout(() => row.classList.remove('audit-row-flash'), 1200);
+            if (badge) {
+                badge.className = 'badge bg-success rounded-pill px-3 py-1 fw-bold status-badge';
+                badge.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i> Verificado';
+            }
+            if (constancia) {
+                constancia.innerHTML = `<div class="fw-semibold text-success">${item.fecha_verificacion}</div><div class="text-muted" style="font-size: 0.72rem;">${item.verificado_por || ''}</div>`;
+            }
+            if (toggleBtn) {
+                toggleBtn.className = 'btn btn-sm rounded-pill px-3 fw-bold me-1 toggle-verify-btn btn-outline-secondary';
+                toggleBtn.innerHTML = '<i class="fa-solid fa-rotate-left me-1"></i> Desmarcar';
+            }
+        } else {
+            row.classList.remove('audit-row-verified');
+            if (badge) {
+                badge.className = 'badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill px-3 py-1 fw-bold status-badge';
+                badge.innerHTML = '<i class="fa-regular fa-clock me-1"></i> Pendiente';
+            }
+            if (constancia) constancia.innerHTML = '<span class="text-muted">-</span>';
+            if (toggleBtn) {
+                toggleBtn.className = 'btn btn-sm rounded-pill px-3 fw-bold me-1 toggle-verify-btn btn-success';
+                toggleBtn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Verificar';
+            }
+        }
+        aplicarFiltrosAudit();
+    }
+
+    async function enviarEscaneo(payload) {
+        const resp = await fetch('/celulares/verificacion/escanear', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': CSRF_TOKEN
+            },
+            body: JSON.stringify(payload)
+        });
+        return await resp.json();
+    }
+
+    async function validarImeiManual() {
+        const input = document.getElementById('scanImeiInput');
+        if (!input || !AUDIT_ID) return;
+        const imei = input.value.trim();
+        if (!imei) {
+            input.focus();
+            return;
+        }
+        try {
+            const data = await enviarEscaneo({ audit_id: AUDIT_ID, imei });
+            mostrarFeedbackScan(data.status, data.message, data.trace_url || null);
+            if (data.item) {
+                actualizarFilaUI(data.item);
+            }
+            if (data.stats) {
+                actualizarContadoresUI(data.stats);
+            }
+        } catch (e) {
+            mostrarFeedbackScan('error', 'Error de conexión al validar el IMEI.');
+        } finally {
+            input.value = '';
+            input.focus();
+        }
+    }
+
+    async function toggleVerificarManual(productId) {
+        if (!AUDIT_ID) return;
+        try {
+            const data = await enviarEscaneo({ audit_id: AUDIT_ID, product_id: productId, toggle: true });
+            if (data.item) actualizarFilaUI(data.item);
+            if (data.stats) actualizarContadoresUI(data.stats);
+            mostrarFeedbackScan(data.status, data.message);
+        } catch (e) {
+            mostrarFeedbackScan('error', 'No se pudo actualizar el estado del equipo.');
+        }
+    }
+
+    async function guardarNotaItem(itemId, btn) {
+        const input = document.getElementById(`nota-item-${itemId}`);
+        if (!input) return;
+        btn.disabled = true;
+        try {
+            const resp = await fetch(`/celulares/verificacion/item/${itemId}/nota`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': CSRF_TOKEN
+                },
+                body: JSON.stringify({ observacion: input.value })
+            });
+            const data = await resp.json();
+            if (data.success) {
+                btn.classList.replace('btn-outline-secondary', 'btn-success');
+                setTimeout(() => btn.classList.replace('btn-success', 'btn-outline-secondary'), 900);
+            }
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    function filtrarAuditEstado(estado, btn) {
+        estadoFiltroActual = estado;
+        const btns = document.querySelectorAll('#auditEstadoBtns button');
+        btns.forEach(b => {
+            b.classList.remove('btn-dark', 'btn-danger', 'btn-success');
+            if (b.textContent.includes('Todos')) b.classList.add('btn-outline-dark');
+            else if (b.textContent.includes('Faltantes')) b.classList.add('btn-outline-danger');
+            else b.classList.add('btn-outline-success');
+        });
+        if (btn) {
+            btn.classList.remove('btn-outline-dark', 'btn-outline-danger', 'btn-outline-success');
+            if (estado === 'todos') btn.classList.add('btn-dark');
+            else if (estado === 'pendiente') btn.classList.add('btn-danger');
+            else btn.classList.add('btn-success');
+        }
+        aplicarFiltrosAudit();
+    }
+
+    function aplicarFiltrosAudit() {
+        const textoBarra = (document.getElementById('auditTextSearch')?.value || '').trim().toLowerCase();
+        const textoScan = (document.getElementById('scanImeiInput')?.value || '').trim().toLowerCase();
+        const texto = textoScan || textoBarra;
+        const prov = (document.getElementById('auditProveedorFilter')?.value || '').trim().toLowerCase();
+        document.querySelectorAll('.audit-item-row').forEach(row => {
+            const matchEstado = estadoFiltroActual === 'todos' || row.dataset.estado === estadoFiltroActual;
+            const matchProv = !prov || row.dataset.proveedor === prov;
+            const matchTexto = (!textoBarra || (row.dataset.search || '').includes(textoBarra))
+                && (!textoScan || (row.dataset.search || '').includes(textoScan));
+            row.style.display = (matchEstado && matchProv && matchTexto) ? '' : 'none';
+        });
+    }
+
+    const scanInput = document.getElementById('scanImeiInput');
+    if (scanInput) {
+        scanInput.addEventListener('input', function() {
+            aplicarFiltrosAudit();
+        });
+        scanInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                validarImeiManual();
+            }
+        });
+    }
+</script>
+{% endblock %}
