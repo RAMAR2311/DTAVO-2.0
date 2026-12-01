@@ -191,7 +191,7 @@
             </div>
             <div class="col-md-3">
               <label class="form-label fw-bold small text-uppercase text-muted">N° Factura / Referencia</label>
-              <input type="text" name="numero_factura" class="form-control" placeholder="Ej: FAC-1042">
+              <input type="text" name="numero_factura" class="form-control fw-bold" value="{{ siguiente_num_factura|default('1') }}" placeholder="Ej: 1">
             </div>
             <div class="col-md-3">
               <label class="form-label fw-bold small text-uppercase text-muted">Monto Total Factura ($)</label>
@@ -217,41 +217,68 @@
             </button>
           </div>
 
-          <div class="table-responsive">
-            <table class="table table-sm table-bordered align-middle text-center mb-0" style="font-size: 0.82rem;">
-              <thead class="table-light">
-                <tr>
-                  <th>Marca</th>
-                  <th>Modelo / Ref.</th>
-                  <th>Cap.</th>
-                  <th>Color</th>
-                  <th>Bat.</th>
-                  <th>IMEI 1</th>
-                  <th>IMEI 2</th>
-                  <th>Local/Inv.</th>
-                  <th>Costo ($)</th>
-                  <th>P. Mín ($)</th>
-                  <th>P. Sug ($)</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody id="dashEquiposTbody">
-                <tr>
-                  <td><input type="text" name="eq_marca[]" class="form-control form-control-sm" placeholder="Apple"></td>
-                  <td><input type="text" name="eq_modelo[]" class="form-control form-control-sm" placeholder="iPhone 13"></td>
-                  <td><input type="text" name="eq_memoria[]" class="form-control form-control-sm" style="width:72px;" placeholder="128GB"></td>
-                  <td><input type="text" name="eq_color[]" class="form-control form-control-sm" style="width:80px;" placeholder="Negro"></td>
-                  <td><input type="text" name="eq_bateria[]" class="form-control form-control-sm" style="width:62px;" placeholder="100%"></td>
-                  <td><input type="text" name="eq_imei1[]" class="form-control form-control-sm font-monospace" style="width:135px;" placeholder="IMEI 1"></td>
-                  <td><input type="text" name="eq_imei2[]" class="form-control form-control-sm font-monospace" style="width:135px;" placeholder="IMEI 2"></td>
-                  <td><input type="text" name="eq_inventario[]" class="form-control form-control-sm" style="width:85px;" placeholder="Nuevo"></td>
-                  <td><input type="number" name="eq_costo[]" class="form-control form-control-sm eq-costo-input" style="width:95px;" placeholder="0" oninput="recalcularTotalFacturaDash()"></td>
-                  <td><input type="number" name="eq_minimo[]" class="form-control form-control-sm" style="width:95px;" placeholder="0"></td>
-                  <td><input type="number" name="eq_sugerido[]" class="form-control form-control-sm" style="width:95px;" placeholder="0"></td>
-                  <td><button type="button" class="btn btn-sm btn-outline-danger border-0" onclick="this.closest('tr').remove(); recalcularTotalFacturaDash();"><i class="fa-solid fa-trash"></i></button></td>
-                </tr>
-              </tbody>
-            </table>
+          <div id="dashEquiposContainer" class="d-flex flex-column gap-3">
+            <div class="dash-equipo-card p-3 rounded-4 border bg-light position-relative">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 fw-bold">Equipo #1</span>
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 border-0" onclick="this.closest('.dash-equipo-card').remove(); recalcularTotalFacturaDash();" title="Quitar equipo">
+                  <i class="fa-solid fa-trash"></i>
+                </button>
+              </div>
+              <div class="row g-2">
+                <div class="col-6 col-md-3">
+                  <label class="form-label small fw-bold text-muted mb-1">Marca</label>
+                  <select name="eq_marca[]" class="form-select form-select-sm fw-semibold" onchange="cargarModelosEquipoDash(this)">
+                    <option value="">-- Marca --</option>
+                    {% for m in marcas_disponibles|default(['Apple', 'Samsung', 'Xiaomi', 'Motorola', 'Honor', 'Google']) %}
+                    <option value="{{ m }}">{{ m }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-6 col-md-3">
+                  <label class="form-label small fw-bold text-muted mb-1">Modelo / Ref.</label>
+                  <select name="eq_modelo[]" class="form-select form-select-sm fw-semibold eq-modelo-select">
+                    <option value="">-- Primero Marca --</option>
+                  </select>
+                </div>
+                <div class="col-4 col-md-2">
+                  <label class="form-label small fw-bold text-muted mb-1">Capacidad</label>
+                  <input type="text" name="eq_memoria[]" class="form-control form-control-sm" placeholder="128GB">
+                </div>
+                <div class="col-4 col-md-2">
+                  <label class="form-label small fw-bold text-muted mb-1">Color</label>
+                  <input type="text" name="eq_color[]" class="form-control form-control-sm" placeholder="Negro">
+                </div>
+                <div class="col-4 col-md-2">
+                  <label class="form-label small fw-bold text-muted mb-1">Batería</label>
+                  <input type="text" name="eq_bateria[]" class="form-control form-control-sm" placeholder="100%">
+                </div>
+                <div class="col-12 col-sm-6 col-md-4">
+                  <label class="form-label small fw-bold text-muted mb-1">IMEI 1</label>
+                  <input type="text" name="eq_imei1[]" class="form-control form-control-sm font-monospace" placeholder="IMEI 1">
+                </div>
+                <div class="col-12 col-sm-6 col-md-4">
+                  <label class="form-label small fw-bold text-muted mb-1">IMEI 2</label>
+                  <input type="text" name="eq_imei2[]" class="form-control form-control-sm font-monospace" placeholder="IMEI 2">
+                </div>
+                <div class="col-6 col-md-4">
+                  <label class="form-label small fw-bold text-muted mb-1">Local / Inv.</label>
+                  <input type="text" name="eq_inventario[]" class="form-control form-control-sm" placeholder="Nuevo">
+                </div>
+                <div class="col-4 col-md-4">
+                  <label class="form-label small fw-bold text-danger mb-1">Costo ($)</label>
+                  <input type="number" name="eq_costo[]" class="form-control form-control-sm eq-costo-input fw-bold" placeholder="0" oninput="recalcularTotalFacturaDash()">
+                </div>
+                <div class="col-4 col-md-4">
+                  <label class="form-label small fw-bold text-muted mb-1">P. Mín ($)</label>
+                  <input type="number" name="eq_minimo[]" class="form-control form-control-sm" placeholder="0">
+                </div>
+                <div class="col-4 col-md-4">
+                  <label class="form-label small fw-bold text-success mb-1">P. Sug ($)</label>
+                  <input type="number" name="eq_sugerido[]" class="form-control form-control-sm fw-bold" placeholder="0">
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <div class="modal-footer border-0 bg-light">
@@ -314,30 +341,107 @@
 </div>
 
 <script>
+const DASH_MARCAS_OPTIONS = `
+  <option value="">-- Marca --</option>
+  {% for m in marcas_disponibles|default(['Apple', 'Samsung', 'Xiaomi', 'Motorola', 'Honor', 'Google']) %}
+  <option value="{{ m }}">{{ m }}</option>
+  {% endfor %}
+`;
+
+async function cargarModelosEquipoDash(marcaSelect) {
+    const card = marcaSelect.closest('.dash-equipo-card');
+    const modeloSel = card ? card.querySelector('.eq-modelo-select') : null;
+    if (!modeloSel) return;
+    const marca = marcaSelect.value;
+    if (!marca) {
+        modeloSel.innerHTML = '<option value="">-- Primero Marca --</option>';
+        return;
+    }
+    modeloSel.innerHTML = '<option value="">Cargando...</option>';
+    try {
+        const resp = await fetch(`/celulares/api/referencias?marca=${encodeURIComponent(marca)}`);
+        const data = await resp.json();
+        modeloSel.innerHTML = '<option value="">-- Seleccionar --</option>';
+        const vistas = new Set();
+        (data.referencias || []).forEach(r => {
+            if (!vistas.has(r.nombre)) {
+                vistas.add(r.nombre);
+                modeloSel.add(new Option(r.nombre, r.nombre));
+            }
+        });
+    } catch (e) {
+        modeloSel.innerHTML = '<option value="">Error cargando</option>';
+    }
+}
+
 function agregarFilaEquipoFactura() {
-    const tbody = document.getElementById('dashEquiposTbody');
-    if (!tbody) return;
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><input type="text" name="eq_marca[]" class="form-control form-control-sm" placeholder="Apple"></td>
-      <td><input type="text" name="eq_modelo[]" class="form-control form-control-sm" placeholder="iPhone 13"></td>
-      <td><input type="text" name="eq_memoria[]" class="form-control form-control-sm" style="width:72px;" placeholder="128GB"></td>
-      <td><input type="text" name="eq_color[]" class="form-control form-control-sm" style="width:80px;" placeholder="Negro"></td>
-      <td><input type="text" name="eq_bateria[]" class="form-control form-control-sm" style="width:62px;" placeholder="100%"></td>
-      <td><input type="text" name="eq_imei1[]" class="form-control form-control-sm font-monospace" style="width:135px;" placeholder="IMEI 1"></td>
-      <td><input type="text" name="eq_imei2[]" class="form-control form-control-sm font-monospace" style="width:135px;" placeholder="IMEI 2"></td>
-      <td><input type="text" name="eq_inventario[]" class="form-control form-control-sm" style="width:85px;" placeholder="Nuevo"></td>
-      <td><input type="number" name="eq_costo[]" class="form-control form-control-sm eq-costo-input" style="width:95px;" placeholder="0" oninput="recalcularTotalFacturaDash()"></td>
-      <td><input type="number" name="eq_minimo[]" class="form-control form-control-sm" style="width:95px;" placeholder="0"></td>
-      <td><input type="number" name="eq_sugerido[]" class="form-control form-control-sm" style="width:95px;" placeholder="0"></td>
-      <td><button type="button" class="btn btn-sm btn-outline-danger border-0" onclick="this.closest('tr').remove(); recalcularTotalFacturaDash();"><i class="fa-solid fa-trash"></i></button></td>
+    const cont = document.getElementById('dashEquiposContainer');
+    if (!cont) return;
+    const idx = cont.querySelectorAll('.dash-equipo-card').length + 1;
+    const div = document.createElement('div');
+    div.className = 'dash-equipo-card p-3 rounded-4 border bg-light position-relative';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 fw-bold">Equipo #${idx}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 border-0" onclick="this.closest('.dash-equipo-card').remove(); recalcularTotalFacturaDash();" title="Quitar equipo">
+          <i class="fa-solid fa-trash"></i>
+        </button>
+      </div>
+      <div class="row g-2">
+        <div class="col-6 col-md-3">
+          <label class="form-label small fw-bold text-muted mb-1">Marca</label>
+          <select name="eq_marca[]" class="form-select form-select-sm fw-semibold" onchange="cargarModelosEquipoDash(this)">${DASH_MARCAS_OPTIONS}</select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small fw-bold text-muted mb-1">Modelo / Ref.</label>
+          <select name="eq_modelo[]" class="form-select form-select-sm fw-semibold eq-modelo-select">
+            <option value="">-- Primero Marca --</option>
+          </select>
+        </div>
+        <div class="col-4 col-md-2">
+          <label class="form-label small fw-bold text-muted mb-1">Capacidad</label>
+          <input type="text" name="eq_memoria[]" class="form-control form-control-sm" placeholder="128GB">
+        </div>
+        <div class="col-4 col-md-2">
+          <label class="form-label small fw-bold text-muted mb-1">Color</label>
+          <input type="text" name="eq_color[]" class="form-control form-control-sm" placeholder="Negro">
+        </div>
+        <div class="col-4 col-md-2">
+          <label class="form-label small fw-bold text-muted mb-1">Batería</label>
+          <input type="text" name="eq_bateria[]" class="form-control form-control-sm" placeholder="100%">
+        </div>
+        <div class="col-12 col-sm-6 col-md-4">
+          <label class="form-label small fw-bold text-muted mb-1">IMEI 1</label>
+          <input type="text" name="eq_imei1[]" class="form-control form-control-sm font-monospace" placeholder="IMEI 1">
+        </div>
+        <div class="col-12 col-sm-6 col-md-4">
+          <label class="form-label small fw-bold text-muted mb-1">IMEI 2</label>
+          <input type="text" name="eq_imei2[]" class="form-control form-control-sm font-monospace" placeholder="IMEI 2">
+        </div>
+        <div class="col-6 col-md-4">
+          <label class="form-label small fw-bold text-muted mb-1">Local / Inv.</label>
+          <input type="text" name="eq_inventario[]" class="form-control form-control-sm" placeholder="Nuevo">
+        </div>
+        <div class="col-4 col-md-4">
+          <label class="form-label small fw-bold text-danger mb-1">Costo ($)</label>
+          <input type="number" name="eq_costo[]" class="form-control form-control-sm eq-costo-input fw-bold" placeholder="0" oninput="recalcularTotalFacturaDash()">
+        </div>
+        <div class="col-4 col-md-4">
+          <label class="form-label small fw-bold text-muted mb-1">P. Mín ($)</label>
+          <input type="number" name="eq_minimo[]" class="form-control form-control-sm" placeholder="0">
+        </div>
+        <div class="col-4 col-md-4">
+          <label class="form-label small fw-bold text-success mb-1">P. Sug ($)</label>
+          <input type="number" name="eq_sugerido[]" class="form-control form-control-sm fw-bold" placeholder="0">
+        </div>
+      </div>
     `;
-    tbody.appendChild(tr);
+    cont.appendChild(div);
 }
 
 function recalcularTotalFacturaDash() {
     let suma = 0;
-    document.querySelectorAll('#dashEquiposTbody .eq-costo-input').forEach(inp => {
+    document.querySelectorAll('#dashEquiposContainer .eq-costo-input').forEach(inp => {
         const v = parseFloat(inp.value);
         if (!isNaN(v) && v > 0) suma += v;
     });
