@@ -181,6 +181,7 @@
           <div class="row g-3 mb-4">
             <div class="col-md-4">
               <label class="form-label fw-bold small text-uppercase text-muted">Proveedor *</label>
+              <input type="text" class="form-control form-control-sm mb-1" placeholder="🔍 Buscar proveedor..." oninput="filtrarSelectProveedor(this, 'dashFacturaProvSelect', false)">
               <select name="provider_id" id="dashFacturaProvSelect" class="form-select fw-semibold">
                 <option value="">-- Seleccionar Proveedor --</option>
                 {% for prov in proveedores_lista|default([]) %}
@@ -322,6 +323,7 @@
         <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
           <div class="mb-3">
             <label class="form-label fw-bold small text-uppercase text-muted">Proveedor *</label>
+            <input type="text" class="form-control form-control-sm mb-1" placeholder="🔍 Buscar proveedor por nombre..." oninput="filtrarSelectProveedor(this, 'dashAbonoProvSelect', true)">
             <select name="provider_id" id="dashAbonoProvSelect" class="form-select fw-semibold" required onchange="cargarResumenProveedorDash(this.value)">
               <option value="">-- Seleccionar Proveedor --</option>
               {% for prov in proveedores_lista|default([]) %}
@@ -602,6 +604,26 @@ document.addEventListener('input', function(e) {
         e.target.value = raw ? parseInt(raw, 10).toLocaleString('es-CO') : '';
     }
 });
+
+function filtrarSelectProveedor(inputEl, selectId, dispararChange = false) {
+    const q = (inputEl.value || '').trim().toLowerCase();
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    let primeraCoincidencia = null;
+    Array.from(sel.options).forEach((opt, idx) => {
+        if (idx === 0 && !opt.value) {
+            opt.hidden = false;
+            return;
+        }
+        const match = !q || opt.text.toLowerCase().includes(q);
+        opt.hidden = !match;
+        if (match && !primeraCoincidencia) primeraCoincidencia = opt;
+    });
+    if (q && primeraCoincidencia) {
+        sel.value = primeraCoincidencia.value;
+        if (dispararChange) cargarResumenProveedorDash(sel.value);
+    }
+}
 
 async function cargarResumenProveedorDash(providerId) {
     const resumenBox = document.getElementById('dashAbonoResumenBox');

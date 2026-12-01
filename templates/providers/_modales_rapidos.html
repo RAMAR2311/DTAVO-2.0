@@ -12,7 +12,8 @@
           <div class="row g-3 mb-4">
             <div class="col-md-4">
               <label class="form-label fw-bold small text-uppercase text-muted">Proveedor *</label>
-              <select name="provider_id" class="form-select fw-semibold">
+              <input type="text" class="form-control form-control-sm mb-1" placeholder="🔍 Buscar proveedor..." oninput="filtrarSelectProveedor(this, 'posFacturaProvSelect', false)">
+              <select name="provider_id" id="posFacturaProvSelect" class="form-select fw-semibold">
                 <option value="">-- Seleccionar Proveedor --</option>
                 {% for prov in proveedores_lista|default([]) %}
                 <option value="{{ prov.id }}">{{ prov.nombre }}{% if prov.saldo_pendiente > 0 %} (Deuda: ${{ prov.saldo_pendiente|cop }}){% endif %}</option>
@@ -141,6 +142,7 @@
         <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
           <div class="mb-3">
             <label class="form-label fw-bold small text-uppercase text-muted">Proveedor *</label>
+            <input type="text" class="form-control form-control-sm mb-1" placeholder="🔍 Buscar proveedor por nombre..." oninput="filtrarSelectProveedor(this, 'dashAbonoProvSelect', true)">
             <select name="provider_id" id="dashAbonoProvSelect" class="form-select fw-semibold" required onchange="cargarResumenProveedorDash(this.value)">
               <option value="">-- Seleccionar Proveedor --</option>
               {% for prov in proveedores_lista|default([]) %}
@@ -246,6 +248,18 @@ function recalcularTotalFacturaDash() {
     if (totalInput && suma > 0) totalInput.value = Math.round(suma).toLocaleString('es-CO');
 }
 document.addEventListener('input', function(e) { if (e.target && e.target.classList && e.target.classList.contains('format-price-dash')) { const raw = e.target.value.replace(/\D/g, ''); e.target.value = raw ? parseInt(raw, 10).toLocaleString('es-CO') : ''; } });
+function filtrarSelectProveedor(inputEl, selectId, dispararChange = false) {
+    const q = (inputEl.value || '').trim().toLowerCase(), sel = document.getElementById(selectId);
+    if (!sel) return;
+    let primera = null;
+    Array.from(sel.options).forEach((opt, idx) => {
+        if (idx === 0 && !opt.value) { opt.hidden = false; return; }
+        const match = !q || opt.text.toLowerCase().includes(q);
+        opt.hidden = !match;
+        if (match && !primera) primera = opt;
+    });
+    if (q && primera) { sel.value = primera.value; if (dispararChange) cargarResumenProveedorDash(sel.value); }
+}
 async function cargarResumenProveedorDash(providerId) {
     const resumenBox = document.getElementById('dashAbonoResumenBox'), historialBox = document.getElementById('dashAbonoHistorialBox'), tbody = document.getElementById('dashAbonoHistorialBody'), facSel = document.getElementById('dashAbonoFacturaSelect');
     if (!providerId) { if (resumenBox) resumenBox.style.display = 'none'; if (historialBox) historialBox.style.display = 'none'; return; }
