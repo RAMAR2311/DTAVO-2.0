@@ -155,11 +155,198 @@
             <span class="fw-bold me-2 small" style="color: var(--dtavo-text-main);">Mes:</span>
             <input type="month" name="mes" class="form-control form-control-sm border-0 shadow-none bg-transparent p-0 fw-bold" style="max-width: 150px; outline: none; cursor: pointer; color: var(--dtavo-text-main);" value="{{ mes_filtro }}" onchange="this.form.submit()">
         </form>
+        <button type="button" class="btn btn-outline-primary rounded-pill px-3 fw-bold shadow-sm btn-sm" data-bs-toggle="modal" data-bs-target="#modalFacturaRapidaEquipos">
+            <i class="fa-solid fa-file-invoice-dollar me-1"></i> + Factura y Equipos
+        </button>
+        <button type="button" class="btn btn-outline-success rounded-pill px-3 fw-bold shadow-sm btn-sm" data-bs-toggle="modal" data-bs-target="#modalAbonoRapidoDashboard">
+            <i class="fa-solid fa-hand-holding-dollar me-1"></i> + Abono Proveedor
+        </button>
         <button type="button" class="btn btn-dtavo rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalBalance">
             <i class="fa-solid fa-scale-balanced me-2"></i>Generar Balance
         </button>
     </div>
 </div>
+
+<!-- Modal Factura Rápida + Ingreso de Equipos de Tecnología -->
+<div class="modal fade" id="modalFacturaRapidaEquipos" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-4">
+      <div class="modal-header bg-primary text-white border-0">
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-file-invoice-dollar me-2"></i> Registrar Factura e Ingresar Equipos</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form action="{{ url_for('providers_bp.factura_rapida_equipos') }}" method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body p-4">
+          <div class="row g-3 mb-4">
+            <div class="col-md-4">
+              <label class="form-label fw-bold small text-uppercase text-muted">Proveedor *</label>
+              <select name="provider_id" id="dashFacturaProvSelect" class="form-select fw-semibold">
+                <option value="">-- Seleccionar Proveedor --</option>
+                {% for prov in proveedores_lista|default([]) %}
+                <option value="{{ prov.id }}">{{ prov.nombre }}{% if prov.saldo_pendiente > 0 %} (Deuda: ${{ prov.saldo_pendiente|cop }}){% endif %}</option>
+                {% endfor %}
+              </select>
+              <input type="text" name="nuevo_proveedor_nombre" class="form-control form-control-sm mt-2" placeholder="O escribe un proveedor nuevo aquí...">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-bold small text-uppercase text-muted">N° Factura / Referencia</label>
+              <input type="text" name="numero_factura" class="form-control" placeholder="Ej: FAC-1042">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-bold small text-uppercase text-muted">Monto Total Factura ($)</label>
+              <input type="text" name="monto_total" id="dashFacturaMontoTotal" class="form-control fw-bold text-primary" placeholder="Se suma automático o digita">
+              <small class="text-muted" style="font-size: 0.72rem;">Si agregas equipos abajo, se suma su costo automáticamente.</small>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label fw-bold small text-uppercase text-muted">Soporte (Opcional)</label>
+              <input type="file" name="comprobante" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg">
+            </div>
+            <div class="col-12">
+              <input type="text" name="descripcion" class="form-control form-control-sm" placeholder="Observación o detalle de la factura (opcional)...">
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center mb-2 border-top pt-3">
+            <div>
+              <h6 class="fw-bold m-0 text-dark"><i class="fa-solid fa-mobile-screen-button text-primary me-1"></i> Equipos de Tecnología a Ingresar al Inventario</h6>
+              <small class="text-muted">Quedarán asociados automáticamente a este proveedor y disponibles en Inventario Tecnología.</small>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" onclick="agregarFilaEquipoFactura()">
+              <i class="fa-solid fa-plus me-1"></i> Agregar Equipo
+            </button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered align-middle text-center mb-0" style="font-size: 0.82rem;">
+              <thead class="table-light">
+                <tr>
+                  <th>Marca</th>
+                  <th>Modelo / Ref.</th>
+                  <th>Cap.</th>
+                  <th>Color</th>
+                  <th>Bat.</th>
+                  <th>IMEI 1</th>
+                  <th>IMEI 2</th>
+                  <th>Local/Inv.</th>
+                  <th>Costo ($)</th>
+                  <th>P. Mín ($)</th>
+                  <th>P. Sug ($)</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="dashEquiposTbody">
+                <tr>
+                  <td><input type="text" name="eq_marca[]" class="form-control form-control-sm" placeholder="Apple"></td>
+                  <td><input type="text" name="eq_modelo[]" class="form-control form-control-sm" placeholder="iPhone 13"></td>
+                  <td><input type="text" name="eq_memoria[]" class="form-control form-control-sm" style="width:72px;" placeholder="128GB"></td>
+                  <td><input type="text" name="eq_color[]" class="form-control form-control-sm" style="width:80px;" placeholder="Negro"></td>
+                  <td><input type="text" name="eq_bateria[]" class="form-control form-control-sm" style="width:62px;" placeholder="100%"></td>
+                  <td><input type="text" name="eq_imei1[]" class="form-control form-control-sm font-monospace" style="width:135px;" placeholder="IMEI 1"></td>
+                  <td><input type="text" name="eq_imei2[]" class="form-control form-control-sm font-monospace" style="width:135px;" placeholder="IMEI 2"></td>
+                  <td><input type="text" name="eq_inventario[]" class="form-control form-control-sm" style="width:85px;" placeholder="Nuevo"></td>
+                  <td><input type="number" name="eq_costo[]" class="form-control form-control-sm eq-costo-input" style="width:95px;" placeholder="0" oninput="recalcularTotalFacturaDash()"></td>
+                  <td><input type="number" name="eq_minimo[]" class="form-control form-control-sm" style="width:95px;" placeholder="0"></td>
+                  <td><input type="number" name="eq_sugerido[]" class="form-control form-control-sm" style="width:95px;" placeholder="0"></td>
+                  <td><button type="button" class="btn btn-sm btn-outline-danger border-0" onclick="this.closest('tr').remove(); recalcularTotalFacturaDash();"><i class="fa-solid fa-trash"></i></button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer border-0 bg-light">
+          <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold"><i class="fa-solid fa-save me-1"></i> Guardar Factura e Inventario</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Abono Rápido a Proveedor -->
+<div class="modal fade" id="modalAbonoRapidoDashboard" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg rounded-4">
+      <div class="modal-header bg-success text-white border-0">
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-hand-holding-dollar me-2"></i> Abono Rápido a Proveedor</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form action="{{ url_for('providers_bp.abono_rapido') }}" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body p-4">
+          <div class="mb-3">
+            <label class="form-label fw-bold small text-uppercase text-muted">Proveedor *</label>
+            <select name="provider_id" class="form-select fw-semibold" required>
+              <option value="">-- Seleccionar Proveedor --</option>
+              {% for prov in proveedores_lista|default([]) %}
+              <option value="{{ prov.id }}">{{ prov.nombre }}{% if prov.saldo_pendiente > 0 %} · Deuda: ${{ prov.saldo_pendiente|cop }}{% endif %}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold small text-uppercase text-muted">Monto del Abono ($) *</label>
+            <input type="number" step="1" min="1" name="monto_abonado" class="form-control fw-bold text-success" required placeholder="Ej: 1500000">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold small text-uppercase text-muted">Método de Pago / Banco *</label>
+            <select name="metodo_pago" class="form-select" required>
+              <option value="bancolombia" selected>🏦 Bancolombia</option>
+              <option value="nequi">📱 Nequi</option>
+              <option value="daviplata">📲 Daviplata</option>
+              <option value="davivienda">🏦 Davivienda</option>
+              <option value="efectivo">💵 Efectivo Caja Mayor</option>
+              <option value="tarjeta_credito">💳 Tarjeta de Crédito</option>
+              <option value="transferencia">🔄 Otra Transferencia</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label fw-bold small text-uppercase text-muted">Observación (Opcional)</label>
+            <input type="text" name="observacion" class="form-control" placeholder="Ej: Abono factura #1042">
+          </div>
+        </div>
+        <div class="modal-footer border-0 bg-light">
+          <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold"><i class="fa-solid fa-check me-1"></i> Registrar Abono</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+function agregarFilaEquipoFactura() {
+    const tbody = document.getElementById('dashEquiposTbody');
+    if (!tbody) return;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="text" name="eq_marca[]" class="form-control form-control-sm" placeholder="Apple"></td>
+      <td><input type="text" name="eq_modelo[]" class="form-control form-control-sm" placeholder="iPhone 13"></td>
+      <td><input type="text" name="eq_memoria[]" class="form-control form-control-sm" style="width:72px;" placeholder="128GB"></td>
+      <td><input type="text" name="eq_color[]" class="form-control form-control-sm" style="width:80px;" placeholder="Negro"></td>
+      <td><input type="text" name="eq_bateria[]" class="form-control form-control-sm" style="width:62px;" placeholder="100%"></td>
+      <td><input type="text" name="eq_imei1[]" class="form-control form-control-sm font-monospace" style="width:135px;" placeholder="IMEI 1"></td>
+      <td><input type="text" name="eq_imei2[]" class="form-control form-control-sm font-monospace" style="width:135px;" placeholder="IMEI 2"></td>
+      <td><input type="text" name="eq_inventario[]" class="form-control form-control-sm" style="width:85px;" placeholder="Nuevo"></td>
+      <td><input type="number" name="eq_costo[]" class="form-control form-control-sm eq-costo-input" style="width:95px;" placeholder="0" oninput="recalcularTotalFacturaDash()"></td>
+      <td><input type="number" name="eq_minimo[]" class="form-control form-control-sm" style="width:95px;" placeholder="0"></td>
+      <td><input type="number" name="eq_sugerido[]" class="form-control form-control-sm" style="width:95px;" placeholder="0"></td>
+      <td><button type="button" class="btn btn-sm btn-outline-danger border-0" onclick="this.closest('tr').remove(); recalcularTotalFacturaDash();"><i class="fa-solid fa-trash"></i></button></td>
+    `;
+    tbody.appendChild(tr);
+}
+
+function recalcularTotalFacturaDash() {
+    let suma = 0;
+    document.querySelectorAll('#dashEquiposTbody .eq-costo-input').forEach(inp => {
+        const v = parseFloat(inp.value);
+        if (!isNaN(v) && v > 0) suma += v;
+    });
+    const totalInput = document.getElementById('dashFacturaMontoTotal');
+    if (totalInput && suma > 0) {
+        totalInput.value = Math.round(suma);
+    }
+}
+</script>
 
 <!-- Modal Generar Balance Financiero -->
 <div class="modal fade" id="modalBalance" tabindex="-1" aria-hidden="true">

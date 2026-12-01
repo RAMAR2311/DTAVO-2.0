@@ -413,3 +413,199 @@ def edit_payment(payment_id):
         flash(f'Error al actualizar el abono: {str(e)}', 'danger')
 
     return redirect(url_for('providers_bp.detail', id=provider_id))
+
+
+@providers_bp.route('/factura_rapida_equipos', methods=['POST'])
+@login_required
+@admin_required
+def factura_rapida_equipos():
+    """Registra una factura de proveedor e ingresa opcionalmente equipos al inventario de tecnología."""
+    from models import Product, DeviceReference
+    from services.provider_service import asegurar_proveedor
+
+    provider_id = request.form.get('provider_id', type=int)
+    nuevo_prov_nombre = request.form.get('nuevo_proveedor_nombre', '').strip()
+    if not provider_id and nuevo_prov_nombre:
+        prov_obj = asegurar_proveedor(nuevo_prov_nombre)
+        if prov_obj:
+            provider_id = prov_obj.id
+
+    proveedor = Provider.query.get(provider_id) if provider_id else None
+    if not proveedor:
+        flash('Debes seleccionar o escribir un proveedor válido.', 'danger')
+        return redirect(request.referrer or url_for('admin_bp.dashboard'))
+
+    numero_factura = request.form.get('numero_factura', '').strip()
+    descripcion = request.form.get('descripcion', '').strip()
+
+    def _clean_num(val):
+        s = str(val or '').replace('$', '').replace(',', '').replace('.', '').strip()
+        try:
+            return float(s) if s else 0.0
+        except ValueError:
+            return 0.0
+
+    marcas = request.form.getlist('eq_marca[]')
+    modelos = request.form.getlist('eq_modelo[]')
+    memorias = request.form.getlist('eq_memoria[]')
+    colores = request.form.getlist('eq_color[]')
+    baterias = request.form.getlist('eq_bateria[]')
+    imeis1 = request.form.getlist('eq_imei1[]')
+    imeis2 = request.form.getlist('eq_imei2[]')
+    inventarios = request.form.getlist('eq_inventario[]')
+    costos = request.form.getlist('eq_costo[]')
+    minimos = request.form.getlist('eq_minimo[]')
+    sugeridos = request.form.getlist('eq_sugerido[]')
+
+    equipos_creados = 0
+    suma_costos = 0.0
+
+    try:
+        for i in range(len(marcas)):
+            marca = (marcas[i] or '').strip()
+            modelo = (modelos[i] if i < len(modelos) else '').strip()
+            imei1 = (imeis1[i] if i < len(imeis1) else '').strip() or None
+            if not marca and not modelo and not imei1:
+                continue
+
+            if imei1 and Product.query.filter_by(imei=imei1).first():
+                raise ValueError(f'El IMEI "{imei1}" ya existe en el inventario.')
+
+            memoria = (memorias[i] if i < len(memorias) else '').strip()
+            color = (colores[i] if i < len(colores) else '').strip()
+            bateria = (baterias[i] if i < len(baterias) else '').strip()
+            imei2 = (imeis2[i] if i < len(imeis2) else '').strip() or None
+            inventario = (inventarios[i] if i < len(inventarios) else '').strip()
+            costo = _clean_num(costos[i] if i < len(costos) else 0)
+            minimo = _clean_num(minimos[i] if i < len(minimos) else 0)
+            sugerido = _clean_num(sugeridos[i] if i < len(sugeridos) else 0)
+            if minimo <= 0 and sugerido > 0:
+                minimo = sugerido
+
+            img_ref = None
+            if marca and modelo:
+                ref = DeviceReference.query.filter(
+                    DeviceReference.marca.ilike(marca),
+                    DeviceReference.nombre.ilike(modelo),
+                    DeviceReference.imagen.isnot(None),
+                    DeviceReference.imagen != '',
+                ).first()
+                if ref:
+                    img_ref = ref.imagen
+
+            nombre_completo = ' '.join(x for x in ['Celular', marca, modelo, color, memoria] if x).strip()
+            sku_base = f"CEL-{datetime.now().strftime('%Y%m%d%H%M%S%f')}-{i}"
+
+            nuevo_eq = Product(
+                nombre=nombre_completo,
+                sku=sku_base,
+                tipo_inventario='celulares',
+                cantidad_stock=1,
+                precio_costo=costo,
+                precio_minimo=minimo,
+                precio_sugerido=sugerido,
+                marca=marca,
+                modelo_celular=modelo,
+                color=color,
+                bateria=bateria,
+                memoria=memoria,
+                imei=imei1,
+                imei2=imei2,
+                proveedor=proveedor.nombre,
+                inventario=inventario,
+                imagen=img_ref,
+            )
+            db.session.add(nuevo_eq)
+            equipos_creados += 1
+            suma_costos += costo
+
+        monto_total = _clean_num(request.form.get('monto_total', 0))
+        if monto_total <= 0:
+            monto_total = suma_costos
+        if monto_total <= 0:
+            raise ValueError('El monto total de la factura debe ser mayor a 0.')
+
+        filename = None
+        if 'comprobante' in request.files:
+            file = request.files['comprobante']
+            if file and file.filename != '' and allowed_file(file.filename):
+                ext = file.filename.rsplit('.', 1)[1].lower()
+                timestamp = datetime.now(pytz.timezone('America/Bogota')).strftime('%Y%m%d%H%M%S')
+                filename = f"prov_{proveedor.id}_{timestamp}.{ext}"
+                upload_folder = os.path.join(current_app.static_folder, 'uploads', 'providers')
+                os.makedirs(upload_folder, exist_ok=True)
+                file.save(os.path.join(upload_folder, filename))
+
+        nueva_factura = ProviderInvoice(
+            provider_id=proveedor.id,
+            monto_total=monto_total,
+            numero_factura=numero_factura,
+            descripcion=descripcion or (f"Ingreso de {equipos_creados} equipo(s)" if equipos_creados else ''),
+            comprobante=filename,
+        )
+        db.session.add(nueva_factura)
+        db.session.commit()
+
+        flash(
+            f'Factura registrada a {proveedor.nombre} por ${monto_total:,.0f}'
+            + (f' y {equipos_creados} equipo(s) ingresados al inventario.' if equipos_creados else '.'),
+            'success',
+        )
+    except Exception as e:
+        db.session.rollback()
+        flash(f'No se pudo registrar la factura: {str(e)}', 'danger')
+
+    return redirect(request.referrer or url_for('admin_bp.dashboard'))
+
+
+@providers_bp.route('/abono_rapido', methods=['POST'])
+@login_required
+@admin_required
+def abono_rapido():
+    """Registra un abono rápido a proveedor desde el Dashboard descontando de Bancos."""
+    provider_id = request.form.get('provider_id', type=int)
+    proveedor = Provider.query.get(provider_id) if provider_id else None
+    if not proveedor:
+        flash('Debes seleccionar un proveedor válido.', 'danger')
+        return redirect(request.referrer or url_for('admin_bp.dashboard'))
+
+    raw_monto = str(request.form.get('monto_abonado', '0')).replace('$', '').replace(',', '').replace('.', '').strip()
+    try:
+        monto_abonado = float(raw_monto) if raw_monto else 0.0
+    except ValueError:
+        monto_abonado = 0.0
+
+    if monto_abonado <= 0:
+        flash('El monto del abono debe ser mayor a 0.', 'danger')
+        return redirect(request.referrer or url_for('admin_bp.dashboard'))
+
+    metodo_pago = request.form.get('metodo_pago', 'bancolombia').strip()
+    observacion = request.form.get('observacion', '').strip()
+
+    try:
+        nuevo_pago = ProviderPayment(
+            provider_id=proveedor.id,
+            monto_abonado=monto_abonado,
+            metodo_pago=metodo_pago,
+            observacion=observacion,
+        )
+        db.session.add(nuevo_pago)
+        db.session.flush()
+
+        from services.bank_service import registrar_movimiento_banco
+        registrar_movimiento_banco(
+            codigo_metodo=metodo_pago,
+            monto=monto_abonado,
+            tipo_movimiento='EGRESO',
+            origen='ABONO_PROVEEDOR',
+            descripcion=f'Abono a Proveedor: {proveedor.nombre} (Abono #{nuevo_pago.id})',
+            referencia_id=nuevo_pago.id,
+            usuario_id=current_user.id,
+        )
+        db.session.commit()
+        flash(f'Abono de ${monto_abonado:,.0f} registrado a {proveedor.nombre} ({metodo_pago.capitalize()}).', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Error al registrar el abono: {str(e)}', 'danger')
+
+    return redirect(request.referrer or url_for('admin_bp.dashboard'))

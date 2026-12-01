@@ -144,7 +144,10 @@ def dashboard():
     conteo_ventas = Sale.query.filter(Sale.fecha_venta >= inicio_periodo, Sale.fecha_venta < fin_periodo).count()
 
     from models import Provider, Warranty, PriceApproval, BankAccount
-    proveedores_activos = Provider.query.count()
+    from services.provider_service import sincronizar_proveedores_desde_productos
+    sincronizar_proveedores_desde_productos()
+    proveedores_lista = Provider.query.order_by(Provider.nombre.asc()).all()
+    proveedores_activos = len(proveedores_lista)
     garantias_pendientes = Warranty.query.filter_by(resolution='Pendiente').count()
     aprobaciones_pendientes = PriceApproval.query.filter_by(estado='pendiente').count()
 
@@ -163,6 +166,7 @@ def dashboard():
                            texto_periodo=texto_periodo,
                            maneos_activos=maneos_activos,
                            proveedores_activos=proveedores_activos,
+                           proveedores_lista=proveedores_lista,
                            garantias_pendientes=garantias_pendientes,
                            aprobaciones_pendientes=aprobaciones_pendientes,
                            cuentas_bancos=cuentas_bancos,
