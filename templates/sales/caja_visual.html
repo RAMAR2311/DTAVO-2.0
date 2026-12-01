@@ -538,22 +538,41 @@
                 <div class="row mb-3">
                     <div class="col-md-4 mb-2">
                         <label class="form-label small fw-bold">Marca</label>
-                        <select id="retoma_marca" class="form-select bg-light fw-semibold" onchange="cargarModelosRetoma(this.value)">
-                            <option value="">-- Seleccionar Marca --</option>
-                            {% for m in marcas_disponibles|default(['Apple', 'Samsung', 'Xiaomi', 'Motorola', 'Honor', 'Google']) %}
-                            <option value="{{ m }}">{{ m }}</option>
-                            {% endfor %}
-                        </select>
+                        <div class="input-group">
+                            <select id="retoma_marca" class="form-select bg-light fw-semibold" onchange="cargarModelosRetoma(this.value)">
+                                <option value="">-- Seleccionar Marca --</option>
+                                {% for m in marcas_disponibles|default(['Apple', 'Samsung', 'Xiaomi', 'Motorola', 'Honor', 'Google']) %}
+                                <option value="{{ m }}">{{ m }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="button" class="btn btn-outline-primary" onclick="agregarMarcaRetomaRapida()" title="Agregar nueva marca">
+                                <i class="fa-solid fa-plus"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="col-md-4 mb-2">
                         <label class="form-label small fw-bold">Referencia / Modelo *</label>
-                        <select id="retoma_modelo" class="form-select bg-light fw-semibold" required>
-                            <option value="">-- Primero elige Marca --</option>
-                        </select>
+                        <div class="input-group">
+                            <select id="retoma_modelo" class="form-select bg-light fw-semibold" required>
+                                <option value="">-- Primero elige Marca --</option>
+                            </select>
+                            <button type="button" class="btn btn-outline-primary" onclick="agregarReferenciaRetomaRapida()" title="Agregar nueva referencia">
+                                <i class="fa-solid fa-plus"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="col-md-4 mb-2">
                         <label class="form-label small fw-bold">Capacidad (Memoria)</label>
-                        <input type="text" id="retoma_memoria" class="form-control bg-light" placeholder="Ej: 128GB">
+                        <select id="retoma_memoria" class="form-select bg-light fw-semibold">
+                            <option value="">-- Seleccionar --</option>
+                            <option value="64GB">64GB</option>
+                            <option value="128GB">128GB</option>
+                            <option value="256GB">256GB</option>
+                            <option value="512GB">512GB</option>
+                            <option value="1TB">1TB</option>
+                            <option value="2TB">2TB</option>
+                            <option value="N/A">N/A</option>
+                        </select>
                     </div>
                 </div>
                 <!-- Fila 2: Color, Batería -->
@@ -1485,6 +1504,47 @@
             }
         } catch (e) {
             sel.innerHTML = '<option value="">Error cargando referencias</option>';
+        }
+    }
+
+    function agregarMarcaRetomaRapida() {
+        const nueva = (prompt('Nombre de la nueva marca (Ej: Realme, Vivo, Oppo):') || '').trim();
+        if (!nueva) return;
+        const sel = document.getElementById('retoma_marca');
+        let opt = Array.from(sel.options).find(o => o.value.toLowerCase() === nueva.toLowerCase());
+        if (!opt) {
+            opt = new Option(nueva, nueva, true, true);
+            sel.add(opt);
+        }
+        sel.value = opt.value;
+        cargarModelosRetoma(opt.value);
+    }
+
+    async function agregarReferenciaRetomaRapida() {
+        const marca = (document.getElementById('retoma_marca')?.value || '').trim();
+        if (!marca) {
+            alert('Primero selecciona o agrega una Marca.');
+            return;
+        }
+        const nombre = (prompt(`Nueva referencia/modelo para ${marca} (Ej: iPhone 17 Pro):`) || '').trim();
+        if (!nombre) return;
+        try {
+            const resp = await fetch('/celulares/api/referencias/crear', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrf_token
+                },
+                body: JSON.stringify({ marca, nombre, categoria: 'Referencias Agregadas' })
+            });
+            const data = await resp.json();
+            if (data.success) {
+                await cargarModelosRetoma(marca, nombre);
+            } else {
+                alert(data.message || 'No se pudo agregar la referencia.');
+            }
+        } catch (e) {
+            alert('Error de conexión al guardar la referencia.');
         }
     }
 

@@ -243,7 +243,16 @@
                 </div>
                 <div class="col-4 col-md-2">
                   <label class="form-label small fw-bold text-muted mb-1">Capacidad</label>
-                  <input type="text" name="eq_memoria[]" class="form-control form-control-sm" placeholder="128GB">
+                  <select name="eq_memoria[]" class="form-select form-select-sm fw-semibold">
+                    <option value="">--</option>
+                    <option value="64GB">64GB</option>
+                    <option value="128GB">128GB</option>
+                    <option value="256GB">256GB</option>
+                    <option value="512GB">512GB</option>
+                    <option value="1TB">1TB</option>
+                    <option value="2TB">2TB</option>
+                    <option value="N/A">N/A</option>
+                  </select>
                 </div>
                 <div class="col-4 col-md-2">
                   <label class="form-label small fw-bold text-muted mb-1">Color</label>
@@ -400,7 +409,16 @@ function agregarFilaEquipoFactura() {
         </div>
         <div class="col-4 col-md-2">
           <label class="form-label small fw-bold text-muted mb-1">Capacidad</label>
-          <input type="text" name="eq_memoria[]" class="form-control form-control-sm" placeholder="128GB">
+          <select name="eq_memoria[]" class="form-select form-select-sm fw-semibold">
+            <option value="">--</option>
+            <option value="64GB">64GB</option>
+            <option value="128GB">128GB</option>
+            <option value="256GB">256GB</option>
+            <option value="512GB">512GB</option>
+            <option value="1TB">1TB</option>
+            <option value="2TB">2TB</option>
+            <option value="N/A">N/A</option>
+          </select>
         </div>
         <div class="col-4 col-md-2">
           <label class="form-label small fw-bold text-muted mb-1">Color</label>

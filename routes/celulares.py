@@ -193,6 +193,38 @@ def prestar_celular(id):
 from sqlalchemy.exc import IntegrityError
 
 
+CATALOGO_BASE_REFERENCIAS = {
+    'apple': [
+        'iPhone 11', 'iPhone 11 Pro', 'iPhone 11 Pro Max',
+        'iPhone 12', 'iPhone 12 Mini', 'iPhone 12 Pro', 'iPhone 12 Pro Max',
+        'iPhone 13', 'iPhone 13 Mini', 'iPhone 13 Pro', 'iPhone 13 Pro Max',
+        'iPhone 14', 'iPhone 14 Plus', 'iPhone 14 Pro', 'iPhone 14 Pro Max',
+        'iPhone 15', 'iPhone 15 Plus', 'iPhone 15 Pro', 'iPhone 15 Pro Max',
+        'iPhone 16', 'iPhone 16 Plus', 'iPhone 16 Pro', 'iPhone 16 Pro Max', 'iPhone 16e',
+        'iPhone 17', 'iPhone 17 Air', 'iPhone 17 Pro', 'iPhone 17 Pro Max',
+        'iPhone 18', 'iPhone 18 Pro', 'iPhone 18 Pro Max',
+        'iPad 10ma Gen', 'iPad 11na Gen', 'iPad Air M2', 'iPad Air M3', 'iPad Pro M4',
+        'AirPods 3ra Gen', 'AirPods 4ta Gen', 'AirPods Pro 2da Gen', 'Apple Watch Series 10', 'Apple Watch Ultra 2',
+    ],
+    'samsung': [
+        'Galaxy S23', 'Galaxy S23 FE', 'Galaxy S23 Ultra',
+        'Galaxy S24', 'Galaxy S24 Plus', 'Galaxy S24 Ultra', 'Galaxy S24 FE',
+        'Galaxy S25', 'Galaxy S25 Plus', 'Galaxy S25 Ultra', 'Galaxy S25 Edge',
+        'Galaxy Z Fold 6', 'Galaxy Z Flip 6', 'Galaxy Z Fold 7', 'Galaxy Z Flip 7',
+        'Galaxy A35 5G', 'Galaxy A54 5G', 'Galaxy A55 5G', 'Galaxy A56 5G',
+    ],
+    'xiaomi': [
+        'Redmi Note 13', 'Redmi Note 13 Pro', 'Redmi Note 13 Pro 5G', 'Redmi Note 13 Pro+',
+        'Redmi Note 14', 'Redmi Note 14 Pro', 'Redmi Note 14 Pro 5G', 'Redmi Note 14 Pro+',
+        'Xiaomi 14', 'Xiaomi 14 Ultra', 'Xiaomi 15', 'Xiaomi 15 Ultra',
+        'Poco X6 Pro', 'Poco X7 Pro', 'Poco F6', 'Poco F6 Pro',
+    ],
+    'motorola': ['Edge 40 Neo', 'Edge 50 Pro', 'Edge 50 Ultra', 'Moto G54', 'Moto G84', 'Moto G85', 'Razr 50 Ultra'],
+    'honor': ['Honor Magic 6 Lite', 'Honor Magic 6 Pro', 'Honor Magic 7 Lite', 'Honor Magic 7 Pro', 'Honor 200', 'Honor 200 Pro'],
+    'google': ['Pixel 8', 'Pixel 8 Pro', 'Pixel 9', 'Pixel 9 Pro', 'Pixel 9 Pro XL', 'Pixel 10', 'Pixel 10 Pro'],
+}
+
+
 @celulares_bp.route('/api/referencias', methods=['GET'])
 @login_required
 def api_obtener_referencias():
@@ -200,16 +232,45 @@ def api_obtener_referencias():
     query = DeviceReference.query
     if marca:
         query = query.filter(DeviceReference.marca.ilike(marca))
-    referencias = query.order_by(DeviceReference.nombre.asc()).all()
-    return jsonify({
-        'success': True,
-        'referencias': [{'id': r.id, 'marca': r.marca, 'nombre': r.nombre, 'categoria': r.categoria} for r in referencias]
-    })
+    referencias_bd = query.order_by(DeviceReference.nombre.asc()).all()
+
+    resultados = []
+    vistos = set()
+
+    # 1. Catálogo base actualizado
+    if marca:
+        for nombre_base in CATALOGO_BASE_REFERENCIAS.get(marca.lower(), []):
+            clave = nombre_base.lower()
+            if clave not in vistos:
+                vistos.add(clave)
+                resultados.append({'id': None, 'marca': marca, 'nombre': nombre_base, 'categoria': 'Catálogo Base'})
+
+    # 2. Referencias guardadas en DeviceReference
+    for r in referencias_bd:
+        clave = (r.nombre or '').strip().lower()
+        if clave and clave not in vistos:
+            vistos.add(clave)
+            resultados.append({'id': r.id, 'marca': r.marca, 'nombre': r.nombre, 'categoria': r.categoria})
+
+    # 3. Modelos existentes en Product
+    if marca:
+        prod_modelos = db.session.query(Product.modelo_celular).filter(
+            Product.tipo_inventario == 'celulares',
+            Product.marca.ilike(marca),
+            Product.modelo_celular.isnot(None),
+            Product.modelo_celular != '',
+        ).distinct().all()
+        for (mod,) in prod_modelos:
+            clave = mod.strip().lower()
+            if clave and clave not in vistos:
+                vistos.add(clave)
+                resultados.append({'id': None, 'marca': marca, 'nombre': mod.strip(), 'categoria': 'Inventario'})
+
+    return jsonify({'success': True, 'referencias': resultados})
 
 
 @celulares_bp.route('/api/referencias/crear', methods=['POST'])
 @login_required
-@admin_required
 def api_crear_referencia():
     data = request.get_json(silent=True) or request.form
     marca = (data.get('marca') or '').strip()
