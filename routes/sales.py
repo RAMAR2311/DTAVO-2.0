@@ -316,19 +316,75 @@ def procesar_venta():
             if producto_activo:
                 raise ValueError(f"El IMEI '{imei1_val}' pertenece a un equipo disponible en el inventario activo ({producto_activo.nombre}).")
 
+            marca_ret = r_item.get('marca', '').strip()
+            color_ret = r_item.get('color', '').strip()
+            bateria_ret = r_item.get('bateria', '').strip()
+            memoria_ret = r_item.get('memoria', '').strip()
+            imei2_ret = r_item.get('imei2', '').strip() or None
+            obs_ret = r_item.get('observaciones', '').strip()
+
+            # Si el IMEI pertenecía a un celular vendido previamente, liberar el IMEI único
+            prod_historico = Product.query.filter(
+                Product.imei == imei1_val,
+                Product.cantidad_stock == 0
+            ).first()
+            if prod_historico:
+                prod_historico.imei = f"{imei1_val}-OLD-{prod_historico.id}"
+                db.session.flush()
+
+            from models import DeviceReference
+            img_ref_ret = None
+            if marca_ret and modelo_val:
+                ref_ret = DeviceReference.query.filter(
+                    DeviceReference.marca.ilike(marca_ret),
+                    DeviceReference.nombre.ilike(modelo_val),
+                    DeviceReference.imagen.isnot(None),
+                    DeviceReference.imagen != '',
+                ).first()
+                if ref_ret:
+                    img_ref_ret = ref_ret.imagen
+
+            nombre_ret_prod = ' '.join(x for x in ['Celular', marca_ret, modelo_val, color_ret, memoria_ret] if x).strip()
+            sku_ret = f"RET-{obtener_hora_bogota().strftime('%Y%m%d%H%M%S%f')}"
+            producto_retoma = Product(
+                nombre=nombre_ret_prod,
+                sku=sku_ret,
+                tipo_inventario='celulares',
+                inventario='Retoma',
+                cantidad_stock=1,
+                precio_costo=v_retoma,
+                precio_minimo=v_retoma,
+                precio_sugerido=v_retoma,
+                observacion=obs_ret,
+                imei=imei1_val,
+                imei2=imei2_ret,
+                color=color_ret,
+                bateria=bateria_ret,
+                memoria=memoria_ret,
+                proveedor='Cliente',
+                marca=marca_ret,
+                modelo_celular=modelo_val,
+                estado_celular='Usado',
+                imagen=img_ref_ret,
+            )
+            db.session.add(producto_retoma)
+            db.session.flush()
+
             retoma_registro = Retoma(
                 sale_id=nueva_venta.id,
                 modelo=modelo_val,
-                marca=r_item.get('marca', '').strip(),
+                marca=marca_ret,
                 proveedor='Cliente',
                 valor_retoma=v_retoma,
                 imei1=imei1_val,
-                imei2=r_item.get('imei2', '').strip(),
-                color=r_item.get('color', '').strip(),
-                bateria=r_item.get('bateria', '').strip(),
-                memoria=r_item.get('memoria', '').strip(),
-                observaciones=r_item.get('observaciones', '').strip(),
-                vendedor_id=current_user.id
+                imei2=imei2_ret or '',
+                color=color_ret,
+                bateria=bateria_ret,
+                memoria=memoria_ret,
+                observaciones=obs_ret,
+                vendedor_id=current_user.id,
+                estado='aprobado',
+                producto_generado_id=producto_retoma.id,
             )
             db.session.add(retoma_registro)
 
@@ -812,8 +868,10 @@ def caja_visual():
     
     asesores = Asesor.query.filter_by(activo=True).order_by(Asesor.nombre).all()
     providers = Provider.query.order_by(Provider.nombre).all()
+    from routes.celulares import _obtener_marcas_disponibles
+    marcas_disponibles = _obtener_marcas_disponibles()
     
-    return render_template('sales/caja_visual.html', productos=productos, asesores=asesores, providers=providers, hoy=hoy_bogota.strftime('%Y-%m-%d'))
+    return render_template('sales/caja_visual.html', productos=productos, asesores=asesores, providers=providers, marcas_disponibles=marcas_disponibles, hoy=hoy_bogota.strftime('%Y-%m-%d'))
 
 
 # Endpoint para Editar Métodos de Pago y Valor de Venta

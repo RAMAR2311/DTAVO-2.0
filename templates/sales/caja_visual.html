@@ -413,9 +413,9 @@
                 </ul>
             </div>
 
-            <div class="d-flex justify-content-between mb-2">
+            <div class="d-flex justify-content-between mb-2 gap-2">
                 <span class="text-muted fw-bold align-self-center">Subtotal:</span>
-                <span class="fw-bold fs-4 text-dark" id="subtotal_amount">$0</span>
+                <span class="fw-bold text-dark font-mono text-end text-nowrap" id="subtotal_amount" style="font-size: clamp(1.05rem, 3.5vw, 1.45rem);">$0</span>
             </div>
 
             <div class="mb-2 text-danger" id="retoma_discount_row" style="display: none !important;">
@@ -428,9 +428,9 @@
                 </div>
             </div>
 
-            <div class="d-flex justify-content-between mb-4 border-top pt-2" style="border-color: var(--brand-border) !important;">
+            <div class="d-flex justify-content-between align-items-center mb-4 border-top pt-2 gap-2" style="border-color: var(--brand-border) !important;">
                 <span class="text-muted fw-bold align-self-center">Total a Cobrar:</span>
-                <span class="fw-bolder fs-1 price-display font-mono" id="total_amount">$0</span>
+                <span class="fw-bolder price-display font-mono text-end text-nowrap" id="total_amount" style="font-size: clamp(1.35rem, 4.5vw, 2.25rem); min-width: 0;">$0</span>
             </div>
 
             <button type="button" class="btn btn-outline-dark btn-sm rounded-pill fw-bold w-100 mb-4" onclick="abrirModalRetoma()">
@@ -538,11 +538,18 @@
                 <div class="row mb-3">
                     <div class="col-md-4 mb-2">
                         <label class="form-label small fw-bold">Marca</label>
-                        <input type="text" id="retoma_marca" class="form-control bg-light" placeholder="Ej: Samsung">
+                        <select id="retoma_marca" class="form-select bg-light fw-semibold" onchange="cargarModelosRetoma(this.value)">
+                            <option value="">-- Seleccionar Marca --</option>
+                            {% for m in marcas_disponibles|default(['Apple', 'Samsung', 'Xiaomi', 'Motorola', 'Honor', 'Google']) %}
+                            <option value="{{ m }}">{{ m }}</option>
+                            {% endfor %}
+                        </select>
                     </div>
                     <div class="col-md-4 mb-2">
                         <label class="form-label small fw-bold">Referencia / Modelo *</label>
-                        <input type="text" id="retoma_modelo" class="form-control bg-light" placeholder="Ej: Galaxy S23" required>
+                        <select id="retoma_modelo" class="form-select bg-light fw-semibold" required>
+                            <option value="">-- Primero elige Marca --</option>
+                        </select>
                     </div>
                     <div class="col-md-4 mb-2">
                         <label class="form-label small fw-bold">Capacidad (Memoria)</label>
@@ -1448,6 +1455,39 @@
         procesarPagoGlobal(datosCliente);
     }
 
+    async function cargarModelosRetoma(marca, modeloPreseleccionado = '') {
+        const sel = document.getElementById('retoma_modelo');
+        if (!sel) return;
+        if (!marca) {
+            sel.innerHTML = '<option value="">-- Primero elige Marca --</option>';
+            if (modeloPreseleccionado) {
+                sel.add(new Option(modeloPreseleccionado, modeloPreseleccionado, true, true));
+            }
+            return;
+        }
+        sel.innerHTML = '<option value="">Cargando referencias...</option>';
+        try {
+            const resp = await fetch(`/celulares/api/referencias?marca=${encodeURIComponent(marca)}`);
+            const data = await resp.json();
+            sel.innerHTML = '<option value="">-- Seleccionar Referencia --</option>';
+            const vistas = new Set();
+            (data.referencias || []).forEach(r => {
+                if (!vistas.has(r.nombre)) {
+                    vistas.add(r.nombre);
+                    sel.add(new Option(r.nombre, r.nombre));
+                }
+            });
+            if (modeloPreseleccionado) {
+                if (!vistas.has(modeloPreseleccionado)) {
+                    sel.add(new Option(modeloPreseleccionado, modeloPreseleccionado));
+                }
+                sel.value = modeloPreseleccionado;
+            }
+        } catch (e) {
+            sel.innerHTML = '<option value="">Error cargando referencias</option>';
+        }
+    }
+
     function abrirModalRetoma(index = -1) {
         editRetomaIndex = index;
         const btnEliminar = document.getElementById('btnEliminarRetoma');
@@ -1457,8 +1497,12 @@
             const r = retomasLista[index];
             const valNum = parseInt(r.valor_retoma, 10);
             document.getElementById('retoma_valor').value = !isNaN(valNum) ? valNum.toLocaleString('es-CO') : (r.valor_retoma || '');
-            document.getElementById('retoma_marca').value = r.marca || '';
-            document.getElementById('retoma_modelo').value = r.modelo || '';
+            const selMarca = document.getElementById('retoma_marca');
+            if (r.marca && !Array.from(selMarca.options).some(o => o.value === r.marca)) {
+                selMarca.add(new Option(r.marca, r.marca));
+            }
+            selMarca.value = r.marca || '';
+            cargarModelosRetoma(r.marca || '', r.modelo || '');
             document.getElementById('retoma_imei1').value = r.imei1 || '';
             document.getElementById('retoma_imei2').value = r.imei2 || '';
             document.getElementById('retoma_color').value = r.color || '';
@@ -1484,7 +1528,7 @@
     function limpiarFormularioRetoma() {
         document.getElementById('retoma_valor').value = '';
         document.getElementById('retoma_marca').value = '';
-        document.getElementById('retoma_modelo').value = '';
+        cargarModelosRetoma('');
         document.getElementById('retoma_imei1').value = '';
         document.getElementById('retoma_imei2').value = '';
         document.getElementById('retoma_color').value = '';
