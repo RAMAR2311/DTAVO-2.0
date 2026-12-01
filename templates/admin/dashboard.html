@@ -311,43 +311,89 @@
 
 <!-- Modal Abono Rápido a Proveedor -->
 <div class="modal fade" id="modalAbonoRapidoDashboard" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content border-0 shadow-lg rounded-4">
       <div class="modal-header bg-success text-white border-0">
-        <h5 class="modal-title fw-bold"><i class="fa-solid fa-hand-holding-dollar me-2"></i> Abono Rápido a Proveedor</h5>
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-hand-holding-dollar me-2"></i> Estado de Cuenta y Abono a Proveedor</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <form action="{{ url_for('providers_bp.abono_rapido') }}" method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="modal-body p-4">
+        <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
           <div class="mb-3">
             <label class="form-label fw-bold small text-uppercase text-muted">Proveedor *</label>
-            <select name="provider_id" class="form-select fw-semibold" required>
+            <select name="provider_id" id="dashAbonoProvSelect" class="form-select fw-semibold" required onchange="cargarResumenProveedorDash(this.value)">
               <option value="">-- Seleccionar Proveedor --</option>
               {% for prov in proveedores_lista|default([]) %}
               <option value="{{ prov.id }}">{{ prov.nombre }}{% if prov.saldo_pendiente > 0 %} · Deuda: ${{ prov.saldo_pendiente|cop }}{% endif %}</option>
               {% endfor %}
             </select>
           </div>
-          <div class="mb-3">
-            <label class="form-label fw-bold small text-uppercase text-muted">Monto del Abono ($) *</label>
-            <input type="text" name="monto_abonado" class="form-control fw-bold text-success format-price-dash" required placeholder="Ej: 1.500.000">
+
+          <!-- Resumen en vivo del proveedor -->
+          <div id="dashAbonoResumenBox" class="row g-2 mb-3" style="display: none;">
+            <div class="col-4">
+              <div class="p-2 rounded-3 border bg-light text-center">
+                <div class="small text-muted fw-bold" style="font-size: 0.7rem;">FACTURAS</div>
+                <div class="fw-bolder fs-5 text-dark font-mono" id="dashAbonoFacturasCnt">0</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded-3 border bg-danger-subtle text-center">
+                <div class="small text-danger fw-bold" style="font-size: 0.7rem;">DEUDA TOTAL</div>
+                <div class="fw-bolder fs-6 text-danger font-mono" id="dashAbonoDeudaTotal">$0</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded-3 border bg-success-subtle text-center">
+                <div class="small text-success fw-bold" style="font-size: 0.7rem;">TOTAL ABONADO</div>
+                <div class="fw-bolder fs-6 text-success font-mono" id="dashAbonoTotalPagado">$0</div>
+              </div>
+            </div>
           </div>
-          <div class="mb-3">
-            <label class="form-label fw-bold small text-uppercase text-muted">Método de Pago / Banco *</label>
-            <select name="metodo_pago" class="form-select" required>
-              <option value="bancolombia" selected>🏦 Bancolombia</option>
-              <option value="nequi">📱 Nequi</option>
-              <option value="daviplata">📲 Daviplata</option>
-              <option value="davivienda">🏦 Davivienda</option>
-              <option value="efectivo">💵 Efectivo Caja Mayor</option>
-              <option value="tarjeta_credito">💳 Tarjeta de Crédito</option>
-              <option value="transferencia">🔄 Otra Transferencia</option>
-            </select>
+
+          <div class="row g-2 mb-3">
+            <div class="col-md-4">
+              <label class="form-label fw-bold small text-uppercase text-muted">Monto del Abono ($) *</label>
+              <input type="text" name="monto_abonado" class="form-control fw-bold text-success format-price-dash" required placeholder="Ej: 1.500.000">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-bold small text-uppercase text-muted">Método de Pago / Banco *</label>
+              <select name="metodo_pago" class="form-select" required>
+                <option value="bancolombia" selected>🏦 Bancolombia</option>
+                <option value="nequi">📱 Nequi</option>
+                <option value="daviplata">📲 Daviplata</option>
+                <option value="davivienda">🏦 Davivienda</option>
+                <option value="efectivo">💵 Efectivo Caja Mayor</option>
+                <option value="tarjeta_credito">💳 Tarjeta de Crédito</option>
+                <option value="transferencia">🔄 Otra Transferencia</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-bold small text-uppercase text-muted">Observación (Opcional)</label>
+              <input type="text" name="observacion" class="form-control" placeholder="Ej: Abono factura #1">
+            </div>
           </div>
-          <div class="mb-2">
-            <label class="form-label fw-bold small text-uppercase text-muted">Observación (Opcional)</label>
-            <input type="text" name="observacion" class="form-control" placeholder="Ej: Abono factura #1042">
+
+          <!-- Historial de abonos realizados -->
+          <div id="dashAbonoHistorialBox" class="border-top pt-3" style="display: none;">
+            <div class="fw-bold small text-uppercase text-muted mb-2">
+              <i class="fa-solid fa-clock-rotate-left text-success me-1"></i> Abonos Realizados
+            </div>
+            <div class="table-responsive" style="max-height: 200px; overflow-y: auto;">
+              <table class="table table-sm table-hover align-middle mb-0 text-center" style="font-size: 0.82rem;">
+                <thead class="table-light">
+                  <tr>
+                    <th>DÍA</th>
+                    <th>HORA</th>
+                    <th>MÉTODO DE PAGO</th>
+                    <th class="text-end">MONTO</th>
+                    <th class="text-start">OBSERVACIÓN</th>
+                  </tr>
+                </thead>
+                <tbody id="dashAbonoHistorialBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
         <div class="modal-footer border-0 bg-light">
@@ -550,6 +596,44 @@ document.addEventListener('input', function(e) {
         e.target.value = raw ? parseInt(raw, 10).toLocaleString('es-CO') : '';
     }
 });
+
+async function cargarResumenProveedorDash(providerId) {
+    const resumenBox = document.getElementById('dashAbonoResumenBox');
+    const historialBox = document.getElementById('dashAbonoHistorialBox');
+    const tbody = document.getElementById('dashAbonoHistorialBody');
+    if (!providerId) {
+        if (resumenBox) resumenBox.style.display = 'none';
+        if (historialBox) historialBox.style.display = 'none';
+        return;
+    }
+    try {
+        const resp = await fetch(`/proveedores/api/resumen/${providerId}`);
+        const data = await resp.json();
+        if (!data.success) return;
+
+        document.getElementById('dashAbonoFacturasCnt').textContent = data.facturas_count;
+        document.getElementById('dashAbonoDeudaTotal').textContent = '$' + Math.round(data.saldo_pendiente).toLocaleString('es-CO');
+        document.getElementById('dashAbonoTotalPagado').textContent = '$' + Math.round(data.total_abonado).toLocaleString('es-CO');
+        resumenBox.style.display = 'flex';
+
+        if (data.abonos && data.abonos.length > 0) {
+            tbody.innerHTML = data.abonos.map(a => `
+                <tr>
+                    <td class="fw-semibold">${a.fecha}</td>
+                    <td class="text-muted">${a.hora}</td>
+                    <td><span class="badge bg-light text-dark border">${a.metodo_pago}</span></td>
+                    <td class="text-end fw-bold text-success">+$${Math.round(a.monto).toLocaleString('es-CO')}</td>
+                    <td class="text-start text-muted">${a.observacion}</td>
+                </tr>
+            `).join('');
+        } else {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-muted py-3">No hay abonos registrados aún para este proveedor.</td></tr>';
+        }
+        historialBox.style.display = 'block';
+    } catch (e) {
+        console.warn('Error cargando resumen de proveedor:', e);
+    }
+}
 </script>
 
 <!-- Modal Generar Balance Financiero -->
