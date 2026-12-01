@@ -436,35 +436,6 @@ def factura_rapida_equipos():
         return redirect(request.referrer or url_for('admin_bp.dashboard'))
 
 
-@providers_bp.route('/api/resumen/<int:id>', methods=['GET'])
-@login_required
-@admin_required
-def api_resumen_proveedor(id):
-    """Devuelve resumen de facturas, deuda total y abonos realizados para el modal rápido."""
-    proveedor = Provider.query.get_or_404(id)
-    facturas_count = ProviderInvoice.query.filter_by(provider_id=id).count()
-    pagos = ProviderPayment.query.filter_by(provider_id=id).order_by(ProviderPayment.fecha_pago.desc()).all()
-
-    abonos_data = []
-    for p in pagos:
-        abonos_data.append({
-            'id': p.id,
-            'fecha': p.fecha_pago.strftime('%d/%m/%Y') if p.fecha_pago else '-',
-            'hora': p.fecha_pago.strftime('%I:%M %p') if p.fecha_pago else '-',
-            'metodo_pago': 'Efectivo Caja Mayor' if (p.metodo_pago == 'efectivo' or not p.metodo_pago) else p.metodo_pago.replace('_', ' ').title(),
-            'monto': float(p.monto_abonado or 0),
-            'observacion': p.observacion or '-',
-        })
-
-    return jsonify({
-        'success': True,
-        'facturas_count': facturas_count,
-        'total_facturado': float(proveedor.total_facturado or 0),
-        'total_abonado': float(proveedor.total_abonado or 0),
-        'saldo_pendiente': float(proveedor.saldo_pendiente or 0),
-        'abonos': abonos_data,
-    })
-
     numero_factura = request.form.get('numero_factura', '').strip()
     descripcion = request.form.get('descripcion', '').strip()
 
@@ -588,35 +559,6 @@ def api_resumen_proveedor(id):
     return redirect(request.referrer or url_for('admin_bp.dashboard'))
 
 
-@providers_bp.route('/api/resumen/<int:id>', methods=['GET'])
-@login_required
-@admin_required
-def api_resumen_proveedor(id):
-    """Devuelve resumen de facturas, deuda total y abonos realizados para el modal rápido."""
-    proveedor = Provider.query.get_or_404(id)
-    facturas_count = ProviderInvoice.query.filter_by(provider_id=id).count()
-    pagos = ProviderPayment.query.filter_by(provider_id=id).order_by(ProviderPayment.fecha_pago.desc()).all()
-
-    abonos_data = []
-    for p in pagos:
-        abonos_data.append({
-            'id': p.id,
-            'fecha': p.fecha_pago.strftime('%d/%m/%Y') if p.fecha_pago else '-',
-            'hora': p.fecha_pago.strftime('%I:%M %p') if p.fecha_pago else '-',
-            'metodo_pago': 'Efectivo Caja Mayor' if (p.metodo_pago == 'efectivo' or not p.metodo_pago) else p.metodo_pago.replace('_', ' ').title(),
-            'monto': float(p.monto_abonado or 0),
-            'observacion': p.observacion or '-',
-        })
-
-    return jsonify({
-        'success': True,
-        'facturas_count': facturas_count,
-        'total_facturado': float(proveedor.total_facturado or 0),
-        'total_abonado': float(proveedor.total_abonado or 0),
-        'saldo_pendiente': float(proveedor.saldo_pendiente or 0),
-        'abonos': abonos_data,
-    })
-
 
 @providers_bp.route('/abono_rapido', methods=['POST'])
 @login_required
@@ -630,35 +572,6 @@ def abono_rapido():
         return redirect(request.referrer or url_for('admin_bp.dashboard'))
 
 
-@providers_bp.route('/api/resumen/<int:id>', methods=['GET'])
-@login_required
-@admin_required
-def api_resumen_proveedor(id):
-    """Devuelve resumen de facturas, deuda total y abonos realizados para el modal rápido."""
-    proveedor = Provider.query.get_or_404(id)
-    facturas_count = ProviderInvoice.query.filter_by(provider_id=id).count()
-    pagos = ProviderPayment.query.filter_by(provider_id=id).order_by(ProviderPayment.fecha_pago.desc()).all()
-
-    abonos_data = []
-    for p in pagos:
-        abonos_data.append({
-            'id': p.id,
-            'fecha': p.fecha_pago.strftime('%d/%m/%Y') if p.fecha_pago else '-',
-            'hora': p.fecha_pago.strftime('%I:%M %p') if p.fecha_pago else '-',
-            'metodo_pago': 'Efectivo Caja Mayor' if (p.metodo_pago == 'efectivo' or not p.metodo_pago) else p.metodo_pago.replace('_', ' ').title(),
-            'monto': float(p.monto_abonado or 0),
-            'observacion': p.observacion or '-',
-        })
-
-    return jsonify({
-        'success': True,
-        'facturas_count': facturas_count,
-        'total_facturado': float(proveedor.total_facturado or 0),
-        'total_abonado': float(proveedor.total_abonado or 0),
-        'saldo_pendiente': float(proveedor.saldo_pendiente or 0),
-        'abonos': abonos_data,
-    })
-
     raw_monto = str(request.form.get('monto_abonado', '0')).replace('$', '').replace(',', '').replace('.', '').strip()
     try:
         monto_abonado = float(raw_monto) if raw_monto else 0.0
@@ -669,35 +582,6 @@ def api_resumen_proveedor(id):
         flash('El monto del abono debe ser mayor a 0.', 'danger')
         return redirect(request.referrer or url_for('admin_bp.dashboard'))
 
-
-@providers_bp.route('/api/resumen/<int:id>', methods=['GET'])
-@login_required
-@admin_required
-def api_resumen_proveedor(id):
-    """Devuelve resumen de facturas, deuda total y abonos realizados para el modal rápido."""
-    proveedor = Provider.query.get_or_404(id)
-    facturas_count = ProviderInvoice.query.filter_by(provider_id=id).count()
-    pagos = ProviderPayment.query.filter_by(provider_id=id).order_by(ProviderPayment.fecha_pago.desc()).all()
-
-    abonos_data = []
-    for p in pagos:
-        abonos_data.append({
-            'id': p.id,
-            'fecha': p.fecha_pago.strftime('%d/%m/%Y') if p.fecha_pago else '-',
-            'hora': p.fecha_pago.strftime('%I:%M %p') if p.fecha_pago else '-',
-            'metodo_pago': 'Efectivo Caja Mayor' if (p.metodo_pago == 'efectivo' or not p.metodo_pago) else p.metodo_pago.replace('_', ' ').title(),
-            'monto': float(p.monto_abonado or 0),
-            'observacion': p.observacion or '-',
-        })
-
-    return jsonify({
-        'success': True,
-        'facturas_count': facturas_count,
-        'total_facturado': float(proveedor.total_facturado or 0),
-        'total_abonado': float(proveedor.total_abonado or 0),
-        'saldo_pendiente': float(proveedor.saldo_pendiente or 0),
-        'abonos': abonos_data,
-    })
 
     metodo_pago = request.form.get('metodo_pago', 'bancolombia').strip()
     observacion = request.form.get('observacion', '').strip()
@@ -729,6 +613,7 @@ def api_resumen_proveedor(id):
         flash(f'Error al registrar el abono: {str(e)}', 'danger')
 
     return redirect(request.referrer or url_for('admin_bp.dashboard'))
+
 
 
 @providers_bp.route('/api/resumen/<int:id>', methods=['GET'])
