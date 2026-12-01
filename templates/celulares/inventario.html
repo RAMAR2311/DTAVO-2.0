@@ -59,27 +59,27 @@
 <!-- Tarjetas KPI -->
 <div class="row g-3 mb-4">
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center" style="background: linear-gradient(135deg, #ffffff, #f0f8ff);">
-            <div class="fs-1 fw-bold text-brand-blue">{{ stock_activo }}</div>
-            <div class="text-muted small fw-bold">STOCK ACTIVO (EN TIENDA)</div>
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100 d-flex flex-column justify-content-center" style="background: linear-gradient(135deg, #ffffff, #f0f8ff);">
+            <div class="fw-bold text-brand-blue font-mono text-nowrap" style="font-size: clamp(1.35rem, 2.2vw, 2rem);">{{ stock_activo }}</div>
+            <div class="text-muted small fw-bold mt-1">STOCK ACTIVO (EN TIENDA)</div>
         </div>
     </div>
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center" style="background: linear-gradient(135deg, #ffffff, #fffdf0); border: 1px solid #ffeeba !important;">
-            <div class="fs-1 fw-bold text-warning">{{ celulares_en_maneo }}</div>
-            <div class="text-muted small fw-bold">EN MANEO (PRESTADOS)</div>
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100 d-flex flex-column justify-content-center" style="background: linear-gradient(135deg, #ffffff, #fffdf0); border: 1px solid #ffeeba !important;">
+            <div class="fw-bold text-warning font-mono text-nowrap" style="font-size: clamp(1.35rem, 2.2vw, 2rem);">{{ celulares_en_maneo }}</div>
+            <div class="text-muted small fw-bold mt-1">EN MANEO (PRESTADOS)</div>
         </div>
     </div>
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center" style="background: linear-gradient(135deg, #ffffff, #fff5f5);">
-            <div class="fs-1 fw-bold text-danger">${{ costo_total|cop }}</div>
-            <div class="text-muted small fw-bold">COSTO TOTAL MERCANCÍA</div>
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100 d-flex flex-column justify-content-center" style="background: linear-gradient(135deg, #ffffff, #fff5f5);">
+            <div class="fw-bold text-danger font-mono text-nowrap" style="font-size: clamp(1.15rem, 1.9vw, 1.75rem);">${{ costo_total|cop }}</div>
+            <div class="text-muted small fw-bold mt-1">COSTO TOTAL MERCANCÍA</div>
         </div>
     </div>
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center" style="background: linear-gradient(135deg, #ffffff, #f0fff4);">
-            <div class="fs-1 fw-bold text-success">${{ ventas_estimadas|cop }}</div>
-            <div class="text-muted small fw-bold">VALOR ESTIMADO VENTAS</div>
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100 d-flex flex-column justify-content-center" style="background: linear-gradient(135deg, #ffffff, #f0fff4);">
+            <div class="fw-bold text-success font-mono text-nowrap" style="font-size: clamp(1.15rem, 1.9vw, 1.75rem);">${{ ventas_estimadas|cop }}</div>
+            <div class="text-muted small fw-bold mt-1">VALOR ESTIMADO VENTAS</div>
         </div>
     </div>
 </div>
