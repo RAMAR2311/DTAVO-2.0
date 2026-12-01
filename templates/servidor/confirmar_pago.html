@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Confirmación Pago Servidor Zenic</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+</head>
+<body class="bg-light d-flex align-items-center justify-content-center min-vh-100 p-3">
+    <div class="card border-0 shadow-lg rounded-4" style="max-width: 440px; width: 100%;">
+        <div class="card-body p-4 text-center">
+            <div class="mb-3">
+                <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-dark text-white" style="width: 58px; height: 58px; font-size: 1.4rem;">
+                    <i class="fa-solid fa-server"></i>
+                </span>
+            </div>
+
+            {% if status == 'invalid' %}
+                <h4 class="fw-bold text-danger mb-2">Enlace Inválido o Expirado</h4>
+                <p class="text-muted small mb-0">El token de confirmación no es válido o ha caducado. Solicita un nuevo enlace desde el sistema.</p>
+
+            {% elif status == 'already_paid' %}
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 mb-3 fw-bold">
+                    <i class="fa-solid fa-circle-check me-1"></i> PAGO YA CONFIRMADO
+                </span>
+                <h4 class="fw-bold text-dark mb-2">{{ mes_nombre }} {{ anio }}</h4>
+                <p class="text-muted small mb-0">
+                    La mensualidad del Servidor Zenic (<strong>${{ monto }} COP</strong>) para este período ya había sido confirmada{% if fecha_pago %} el {{ fecha_pago.strftime('%d/%m/%Y %H:%M') }}{% endif %}.
+                </p>
+
+            {% elif status == 'success' %}
+                <span class="badge bg-success rounded-pill px-3 py-2 mb-3 fw-bold">
+                    <i class="fa-solid fa-check-double me-1"></i> CONFIRMADO EXITOSAMENTE
+                </span>
+                <h4 class="fw-bold text-success mb-2">¡Pago Registrado!</h4>
+                <p class="text-muted small mb-0">
+                    Se confirmó la mensualidad de <strong>{{ mes_nombre }} {{ anio }}</strong> (${{ monto }} COP). La alerta en el sistema fue desactivada automáticamente.
+                </p>
+
+            {% else %}
+                <h5 class="fw-bold text-dark mb-1">Confirmar Mensualidad Servidor Zenic</h5>
+                <p class="text-muted small mb-3">
+                    Período: <strong>{{ mes_nombre }} {{ anio }}</strong> · Valor: <strong class="text-success">${{ monto }} COP</strong>
+                </p>
+
+                {% if error_msg %}
+                <div class="alert alert-danger py-2 small fw-semibold">{{ error_msg }}</div>
+                {% endif %}
+
+                <form method="POST" action="{{ url_for('servidor_bp.confirmar_pago') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="token" value="{{ token }}">
+                    <div class="mb-3 text-start">
+                        <label class="form-label fw-bold small text-uppercase text-muted">PIN Secreto del Proveedor</label>
+                        <input type="password" name="pin" class="form-control form-control-lg text-center fw-bold" placeholder="••••" required autofocus>
+                    </div>
+                    <button type="submit" class="btn btn-success btn-lg w-100 rounded-pill fw-bold shadow-sm">
+                        <i class="fa-solid fa-check me-1"></i> Confirmar Pago
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>

@@ -43,6 +43,8 @@ def create_app():
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     app.config['UPLOAD_FOLDER'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'uploads')
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+    app.config['VALOR_MENSUALIDAD_SERVIDOR'] = os.environ.get('VALOR_MENSUALIDAD_SERVIDOR', '100.000')
+    app.config['PIN_CONFIRMACION_SERVIDOR'] = os.environ.get('PIN_CONFIRMACION_SERVIDOR', '9876')
 
     # Inicializar Extensiones
     db.init_app(app)
@@ -113,6 +115,98 @@ def create_app():
     # Registro de Blueprint Bancos
     from routes.bancos import bancos_bp
     app.register_blueprint(bancos_bp, url_prefix='/bancos')
+
+    # Registro de Blueprint Servidor Zenic
+    from routes.servidor import servidor_bp
+    app.register_blueprint(servidor_bp, url_prefix='/servidor')
+
+    @app.context_processor
+    def inject_pago_servidor():
+        import urllib.parse
+        from itsdangerous import URLSafeTimedSerializer
+        from models import ServerPayment, obtener_hora_bogota
+
+        MESES_ES = {
+            1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril',
+            5: 'Mayo', 6: 'Junio', 7: 'Julio', 8: 'Agosto',
+            9: 'Septiembre', 10: 'Octubre', 11: 'Noviembre', 12: 'Diciembre'
+        }
+
+        ahora = obtener_hora_bogota()
+        anio_cobro = ahora.year
+        mes_cobro = ahora.month
+        dia_actual = ahora.day
+
+        monto = app.config.get('VALOR_MENSUALIDAD_SERVIDOR', '100.000')
+        dia_vencimiento = 15
+        dia_preventivo = 8  # 7 días antes del vencimiento (del 8 al 14)
+        nu_llave = '@QEI910'
+        nequi_num = '3505422186'
+
+        pago_actual = None
+        try:
+            pago_actual = ServerPayment.query.filter_by(
+                anio=anio_cobro, mes=mes_cobro, estado='pagado'
+            ).first()
+        except Exception:
+            db.session.rollback()
+
+        dias_restantes = None
+        dias_gabela = None
+
+        if pago_actual:
+            if dia_actual > dia_vencimiento:
+                if mes_cobro == 12:
+                    anio_cobro += 1
+                    mes_cobro = 1
+                else:
+                    mes_cobro += 1
+                estado = 'al_dia'
+            else:
+                estado = 'pagado'
+        else:
+            if 1 <= dia_actual < dia_preventivo:
+                estado = 'al_dia'
+                dias_restantes = dia_vencimiento - dia_actual
+            elif dia_preventivo <= dia_actual < dia_vencimiento:
+                estado = 'preventivo'
+                dias_restantes = dia_vencimiento - dia_actual
+            elif dia_actual == dia_vencimiento:
+                estado = 'hoy'
+            elif dia_vencimiento < dia_actual <= (dia_vencimiento + 5):
+                estado = 'gabela'
+                dias_gabela = (dia_vencimiento + 5) - dia_actual + 1
+            else:
+                estado = 'vencido'
+
+        mes_nombre = MESES_ES.get(mes_cobro, '')
+
+        serializer = URLSafeTimedSerializer(app.config['SECRET_KEY'])
+        token = serializer.dumps({'anio': anio_cobro, 'mes': mes_cobro}, salt='server-payment-salt')
+        try:
+            url_confirmacion = url_for('servidor_bp.confirmar_pago', token=token, _external=True)
+        except RuntimeError:
+            url_confirmacion = f"/servidor/confirmar-pago?token={token}"
+
+        mensaje_wa = (
+            f"Hola, adjunto el comprobante de pago de la mensualidad del servidor Zenic (${monto} COP) "
+            f"para {mes_nombre} {anio_cobro}.\n\n"
+            f"Para confirmar mi pago en el sistema con 1 solo clic, toca aquí:\n{url_confirmacion}"
+        )
+        whatsapp_url = f"https://wa.me/573115643557?text={urllib.parse.quote(mensaje_wa)}"
+
+        return dict(pago_servidor={
+            'estado': estado,
+            'mes_nombre': mes_nombre,
+            'anio': anio_cobro,
+            'dia_vencimiento': dia_vencimiento,
+            'monto': monto,
+            'dias_restantes': dias_restantes,
+            'dias_gabela': dias_gabela,
+            'whatsapp_url': whatsapp_url,
+            'nu_llave': nu_llave,
+            'nequi_num': nequi_num,
+        })
 
 
     @app.template_filter('cop')
