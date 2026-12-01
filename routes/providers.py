@@ -417,7 +417,6 @@ def edit_payment(payment_id):
 
 @providers_bp.route('/factura_rapida_equipos', methods=['POST'])
 @login_required
-@admin_required
 def factura_rapida_equipos():
     """Registra una factura de proveedor e ingresa opcionalmente equipos al inventario de tecnología."""
     from models import Product, DeviceReference
@@ -562,9 +561,8 @@ def factura_rapida_equipos():
 
 @providers_bp.route('/abono_rapido', methods=['POST'])
 @login_required
-@admin_required
 def abono_rapido():
-    """Registra un abono rápido a proveedor desde el Dashboard descontando de Bancos."""
+    """Registra un abono rápido a proveedor descontando de Bancos."""
     provider_id = request.form.get('provider_id', type=int)
     proveedor = Provider.query.get(provider_id) if provider_id else None
     if not proveedor:
@@ -585,6 +583,18 @@ def abono_rapido():
 
     metodo_pago = request.form.get('metodo_pago', 'bancolombia').strip()
     observacion = request.form.get('observacion', '').strip()
+    invoice_id = request.form.get('invoice_id', type=int)
+
+    factura_obj = None
+    if invoice_id:
+        factura_obj = ProviderInvoice.query.filter_by(id=invoice_id, provider_id=proveedor.id).first()
+    else:
+        factura_obj = ProviderInvoice.query.filter_by(provider_id=proveedor.id).order_by(ProviderInvoice.fecha_factura.asc()).first()
+
+    if factura_obj:
+        ref_fac = factura_obj.numero_factura or f"#{factura_obj.id}"
+        prefijo = f"Factura {ref_fac}"
+        observacion = f"{prefijo} · {observacion}" if observacion else prefijo
 
     try:
         nuevo_pago = ProviderPayment(
@@ -618,12 +628,22 @@ def abono_rapido():
 
 @providers_bp.route('/api/resumen/<int:id>', methods=['GET'])
 @login_required
-@admin_required
 def api_resumen_proveedor(id):
     """Devuelve resumen de facturas, deuda total y abonos realizados para el modal rápido."""
     proveedor = Provider.query.get_or_404(id)
-    facturas_count = ProviderInvoice.query.filter_by(provider_id=id).count()
+    facturas_asc = ProviderInvoice.query.filter_by(provider_id=id).order_by(ProviderInvoice.fecha_factura.asc()).all()
+    facturas_count = len(facturas_asc)
     pagos = ProviderPayment.query.filter_by(provider_id=id).order_by(ProviderPayment.fecha_pago.desc()).all()
+
+    facturas_data = [
+        {
+            'id': f.id,
+            'numero': f.numero_factura or f"#{f.id}",
+            'fecha': f.fecha_factura.strftime('%d/%m/%Y') if f.fecha_factura else '-',
+            'monto': float(f.monto_total or 0),
+        }
+        for f in facturas_asc
+    ]
 
     abonos_data = []
     for p in pagos:
@@ -639,6 +659,7 @@ def api_resumen_proveedor(id):
     return jsonify({
         'success': True,
         'facturas_count': facturas_count,
+        'facturas': facturas_data,
         'total_facturado': float(proveedor.total_facturado or 0),
         'total_abonado': float(proveedor.total_abonado or 0),
         'saldo_pendiente': float(proveedor.saldo_pendiente or 0),

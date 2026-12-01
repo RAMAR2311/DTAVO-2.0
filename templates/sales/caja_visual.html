@@ -238,7 +238,13 @@
                     <i class="fa-solid fa-cash-register" style="color: var(--dtavo-primary, #C59F60);"></i> Terminal Operativa POS
                 </h2>
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-outline-primary rounded-pill px-3 py-2 shadow-sm btn-sm fw-bold" type="button" data-bs-toggle="modal" data-bs-target="#modalFacturaRapidaEquipos" title="Registrar Factura de Proveedor">
+                    <i class="fa-solid fa-file-invoice-dollar me-1"></i> + Factura
+                </button>
+                <button class="btn btn-outline-success rounded-pill px-3 py-2 shadow-sm btn-sm fw-bold" type="button" data-bs-toggle="modal" data-bs-target="#modalAbonoRapidoDashboard" title="Registrar Abono a Proveedor">
+                    <i class="fa-solid fa-hand-holding-dollar me-1"></i> + Abono
+                </button>
                 <button class="btn btn-dtavo-outline rounded-pill px-3 py-2 shadow-sm btn-sm fw-bold" type="button" data-bs-toggle="modal" data-bs-target="#modalProductoExterno" title="Ingresar Producto Externo">
                     <i class="fa-solid fa-mobile-screen-button me-1"></i> Dispositivo Externo
                 </button>
@@ -2090,4 +2096,5 @@
     }
 </script>
 
+{% include 'providers/_modales_rapidos.html' %}
 {% endblock %}

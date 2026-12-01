@@ -353,11 +353,17 @@
           </div>
 
           <div class="row g-2 mb-3">
-            <div class="col-md-4">
+            <div class="col-md-6">
+              <label class="form-label fw-bold small text-uppercase text-muted">Factura a Abonar (Más antigua por defecto)</label>
+              <select name="invoice_id" id="dashAbonoFacturaSelect" class="form-select">
+                <option value="">-- Automático (más antigua) --</option>
+              </select>
+            </div>
+            <div class="col-md-6">
               <label class="form-label fw-bold small text-uppercase text-muted">Monto del Abono ($) *</label>
               <input type="text" name="monto_abonado" class="form-control fw-bold text-success format-price-dash" required placeholder="Ej: 1.500.000">
             </div>
-            <div class="col-md-4">
+            <div class="col-md-6">
               <label class="form-label fw-bold small text-uppercase text-muted">Método de Pago / Banco *</label>
               <select name="metodo_pago" class="form-select" required>
                 <option value="bancolombia" selected>🏦 Bancolombia</option>
@@ -369,7 +375,7 @@
                 <option value="transferencia">🔄 Otra Transferencia</option>
               </select>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-6">
               <label class="form-label fw-bold small text-uppercase text-muted">Observación (Opcional)</label>
               <input type="text" name="observacion" class="form-control" placeholder="Ej: Abono factura #1">
             </div>
@@ -615,6 +621,19 @@ async function cargarResumenProveedorDash(providerId) {
         document.getElementById('dashAbonoDeudaTotal').textContent = '$' + Math.round(data.saldo_pendiente).toLocaleString('es-CO');
         document.getElementById('dashAbonoTotalPagado').textContent = '$' + Math.round(data.total_abonado).toLocaleString('es-CO');
         resumenBox.style.display = 'flex';
+
+        const facSel = document.getElementById('dashAbonoFacturaSelect');
+        if (facSel) {
+            facSel.innerHTML = '';
+            if (data.facturas && data.facturas.length > 0) {
+                data.facturas.forEach((f, idx) => {
+                    const label = `${f.numero} (${f.fecha}) · $${Math.round(f.monto).toLocaleString('es-CO')}${idx === 0 ? ' [Más antigua]' : ''}`;
+                    facSel.add(new Option(label, f.id, idx === 0, idx === 0));
+                });
+            } else {
+                facSel.add(new Option('-- Sin facturas registradas --', ''));
+            }
+        }
 
         if (data.abonos && data.abonos.length > 0) {
             tbody.innerHTML = data.abonos.map(a => `

@@ -869,9 +869,25 @@ def caja_visual():
     asesores = Asesor.query.filter_by(activo=True).order_by(Asesor.nombre).all()
     providers = Provider.query.order_by(Provider.nombre).all()
     from routes.celulares import _obtener_marcas_disponibles
+    from models import ProviderInvoice
+    import re
     marcas_disponibles = _obtener_marcas_disponibles()
+    max_num_fac = 0
+    for (num_fac,) in db.session.query(ProviderInvoice.numero_factura).filter(
+        ProviderInvoice.numero_factura.isnot(None),
+        ProviderInvoice.numero_factura != ''
+    ).all():
+        m = re.search(r'(\d+)\s*$', str(num_fac).strip())
+        if m:
+            try:
+                val = int(m.group(1))
+                if val > max_num_fac:
+                    max_num_fac = val
+            except ValueError:
+                pass
+    siguiente_num_factura = str(max_num_fac + 1 if max_num_fac > 0 else 1)
     
-    return render_template('sales/caja_visual.html', productos=productos, asesores=asesores, providers=providers, marcas_disponibles=marcas_disponibles, hoy=hoy_bogota.strftime('%Y-%m-%d'))
+    return render_template('sales/caja_visual.html', productos=productos, asesores=asesores, providers=providers, proveedores_lista=providers, marcas_disponibles=marcas_disponibles, siguiente_num_factura=siguiente_num_factura, hoy=hoy_bogota.strftime('%Y-%m-%d'))
 
 
 # Endpoint para Editar Métodos de Pago y Valor de Venta
